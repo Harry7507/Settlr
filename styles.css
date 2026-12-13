@@ -693,11 +693,7 @@ textarea {
 .person-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background-color: var(--bg-page);
+  gap: 5px;
 }
 
 .person-actions--with-settled {
@@ -705,10 +701,9 @@ textarea {
 }
 
 .action-btn {
-  height: 36px;
+  height: 38px;
   padding: 0 12px;
-  border: none;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 0.8rem;
   font-weight: 600;
   display: inline-flex;
@@ -717,37 +712,46 @@ textarea {
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
 
 .action-btn--receive {
+  border: 1px solid var(--teal-soft);
+  border-radius: 999px 0 0 999px;
   background-color: var(--teal-soft);
   color: var(--brand-teal);
 }
 
 .action-btn--receive:hover {
   background-color: var(--brand-teal);
+  border-color: var(--brand-teal);
   color: #ffffff;
 }
 
 .action-btn--give {
+  border: 1px solid var(--coral-soft);
+  border-radius: 0 999px 999px 0;
   background-color: var(--coral-soft);
   color: var(--brand-coral);
 }
 
 .action-btn--give:hover {
   background-color: var(--brand-coral);
+  border-color: var(--brand-coral);
   color: #ffffff;
 }
 
 .action-btn--settled {
+  border: 1px solid var(--border);
+  border-radius: 0;
   background-color: var(--bg-subtle);
   color: var(--text-primary);
-  padding: 0 14px;
+  padding: 0 16px;
 }
 
 .action-btn--settled:hover {
   background-color: var(--text-primary);
+  border-color: var(--text-primary);
   color: var(--bg-page);
 }
 

@@ -70,13 +70,13 @@ function roundCurrency(value) {
 
 function formatMoney(value) {
   const abs = Math.abs(value);
-  const formatted = abs.toLocaleString("en-US", {
+  const formatted = abs.toLocaleString("en-IN", {
     minimumFractionDigits: Number.isInteger(abs) ? 0 : 2,
     maximumFractionDigits: 2,
   });
-  if (value > 0) return `+$${formatted}`;
-  if (value < 0) return `-$${formatted}`;
-  return "$0";
+  if (value > 0) return `+₹${formatted}`;
+  if (value < 0) return `-₹${formatted}`;
+  return "₹0";
 }
 
 function setNavOpen(open) {
