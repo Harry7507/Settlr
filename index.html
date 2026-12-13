@@ -93,6 +93,7 @@
           <input
             type="search"
             class="search-input"
+            id="person-search"
             placeholder="Search person..."
             aria-label="Search person"
           />
@@ -124,18 +125,157 @@
     </div>
   </header>
 
-  <main class="main-section" aria-label="Main content"></main>
+  <main class="main-section" aria-label="Main content">
+    <div class="main-inner">
+      <div class="main-empty" id="empty-state">
+        <p class="empty-state-text">Track who owes you and whom you owe in one place.</p>
+        <button type="button" class="btn-add-people" id="add-people-empty-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 5V19M5 12H19"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>Add People</span>
+        </button>
+      </div>
+
+      <div class="people-workspace" id="people-workspace" hidden>
+        <div class="main-toolbar">
+          <div class="toolbar-heading">
+            <h1 class="section-title">People</h1>
+            <span class="people-count" id="people-count">0</span>
+          </div>
+          <button type="button" class="btn-add-people" id="add-people-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 5V19M5 12H19"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span>Add People</span>
+          </button>
+        </div>
+
+        <div class="people-grid" id="people-grid"></div>
+        <p class="search-empty" id="search-empty" hidden>No matching person found.</p>
+      </div>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="add-person-backdrop" hidden>
+    <div
+      class="modal-dialog"
+      id="add-person-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-person-title"
+    >
+      <div class="modal-header">
+        <h2 class="modal-title" id="add-person-title">Add People</h2>
+        <button
+          type="button"
+          class="icon-close"
+          id="add-person-close"
+          aria-label="Close add people modal"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-form" id="add-person-form" novalidate>
+        <div class="modal-body">
+          <label class="field-label" for="person-name-input">Person name</label>
+          <input
+            type="text"
+            class="field-input"
+            id="person-name-input"
+            placeholder="e.g. Alex"
+            autocomplete="off"
+            maxlength="50"
+          />
+          <p class="field-error" id="person-name-error" hidden></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="add-person-cancel">Cancel</button>
+          <button type="submit" class="btn-primary">Add Person</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="tx-backdrop" hidden>
+    <div
+      class="modal-dialog"
+      id="tx-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tx-modal-title"
+    >
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="tx-modal-title">Add money owed to me</h2>
+          <p class="modal-subtitle" id="tx-modal-subtitle"></p>
+        </div>
+        <button
+          type="button"
+          class="icon-close"
+          id="tx-close"
+          aria-label="Close transaction modal"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-form" id="tx-form" novalidate>
+        <div class="modal-body">
+          <label class="field-label" for="tx-amount-input">Amount</label>
+          <input
+            type="number"
+            class="field-input"
+            id="tx-amount-input"
+            placeholder="0.00"
+            step="any"
+            min="0.01"
+          />
+          <p class="field-error" id="tx-amount-error" hidden></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="tx-cancel">Cancel</button>
+          <button type="submit" class="btn-primary" id="tx-submit-btn">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div class="modal-backdrop" id="settings-backdrop" hidden>
     <div
-      class="settings-modal"
+      class="modal-dialog"
       id="settings-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div class="settings-modal-header">
-        <h2 class="settings-modal-title" id="settings-modal-title">Settings</h2>
+      <div class="modal-header">
+        <h2 class="modal-title" id="settings-modal-title">Settings</h2>
         <button
           type="button"
           class="icon-close"
@@ -159,7 +299,7 @@
         </button>
       </div>
 
-      <div class="settings-modal-body">
+      <div class="modal-body">
         <div class="settings-item">
           <div class="settings-item-info">
             <span class="settings-item-label" id="dark-mode-label">Dark Mode</span>

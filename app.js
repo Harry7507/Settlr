@@ -1,11 +1,83 @@
+const STORAGE_KEY_PEOPLE = "settlr-people";
+const STORAGE_KEY_THEME = "settlr-theme";
+
 const menuToggle = document.querySelector(".menu-toggle");
 const primaryNav = document.querySelector("#primary-nav");
 const navBackdrop = document.querySelector("#nav-backdrop");
 const navClose = document.querySelector("#nav-close");
+
 const settingsTrigger = document.querySelector("#settings-trigger");
 const settingsBackdrop = document.querySelector("#settings-backdrop");
 const settingsClose = document.querySelector("#settings-close");
 const darkModeToggle = document.querySelector("#dark-mode-toggle");
+
+const personSearchInput = document.querySelector("#person-search");
+const emptyState = document.querySelector("#empty-state");
+const peopleWorkspace = document.querySelector("#people-workspace");
+const peopleCount = document.querySelector("#people-count");
+const peopleGrid = document.querySelector("#people-grid");
+const searchEmpty = document.querySelector("#search-empty");
+const addPeopleEmptyBtn = document.querySelector("#add-people-empty-btn");
+const addPeopleBtn = document.querySelector("#add-people-btn");
+
+const addPersonBackdrop = document.querySelector("#add-person-backdrop");
+const addPersonClose = document.querySelector("#add-person-close");
+const addPersonCancel = document.querySelector("#add-person-cancel");
+const addPersonForm = document.querySelector("#add-person-form");
+const personNameInput = document.querySelector("#person-name-input");
+const personNameError = document.querySelector("#person-name-error");
+
+const txBackdrop = document.querySelector("#tx-backdrop");
+const txClose = document.querySelector("#tx-close");
+const txCancel = document.querySelector("#tx-cancel");
+const txForm = document.querySelector("#tx-form");
+const txModalTitle = document.querySelector("#tx-modal-title");
+const txModalSubtitle = document.querySelector("#tx-modal-subtitle");
+const txAmountInput = document.querySelector("#tx-amount-input");
+const txAmountError = document.querySelector("#tx-amount-error");
+const txSubmitBtn = document.querySelector("#tx-submit-btn");
+
+let people = loadPeople();
+let searchQuery = "";
+let activeTx = null;
+const modalRegistry = [];
+
+function loadPeople() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PEOPLE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item) =>
+        item &&
+        typeof item.id === "string" &&
+        typeof item.name === "string" &&
+        (item.balance === null || typeof item.balance === "number")
+    );
+  } catch {
+    return [];
+  }
+}
+
+function savePeople() {
+  localStorage.setItem(STORAGE_KEY_PEOPLE, JSON.stringify(people));
+}
+
+function roundCurrency(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function formatMoney(value) {
+  const abs = Math.abs(value);
+  const formatted = abs.toLocaleString("en-US", {
+    minimumFractionDigits: Number.isInteger(abs) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  if (value > 0) return `+$${formatted}`;
+  if (value < 0) return `-$${formatted}`;
+  return "$0";
+}
 
 function setNavOpen(open) {
   if (!primaryNav || !menuToggle) return;
@@ -48,39 +120,70 @@ if (menuToggle && primaryNav) {
   });
 }
 
-function setSettingsOpen(open) {
-  if (!settingsBackdrop) return;
-  settingsBackdrop.hidden = !open;
+function registerModal({ backdrop, closeButtons, focusOnOpen, returnFocusTo }) {
+  if (!backdrop) return { open: () => {}, close: () => {} };
 
-  if (open) {
+  let lastTrigger = null;
+
+  const open = (trigger = null) => {
+    lastTrigger = trigger || document.activeElement;
     setNavOpen(false);
-    darkModeToggle?.focus();
-  } else {
-    settingsTrigger?.focus();
-  }
-}
+    backdrop.hidden = false;
+    focusOnOpen?.()?.focus();
+  };
 
-if (settingsTrigger && settingsBackdrop) {
-  settingsTrigger.addEventListener("click", () => {
-    setSettingsOpen(true);
+  const close = () => {
+    if (backdrop.hidden) return;
+    backdrop.hidden = true;
+    const target = returnFocusTo?.() || lastTrigger;
+    if (target && typeof target.focus === "function" && document.contains(target)) {
+      target.focus();
+    }
+  };
+
+  closeButtons.forEach((btn) => {
+    btn?.addEventListener("click", close);
   });
 
-  settingsClose?.addEventListener("click", () => {
-    setSettingsOpen(false);
-  });
-
-  settingsBackdrop.addEventListener("click", (event) => {
-    if (event.target === settingsBackdrop) {
-      setSettingsOpen(false);
+  backdrop.addEventListener("click", (event) => {
+    if (event.target === backdrop) {
+      close();
     }
   });
+
+  modalRegistry.push({ backdrop, close });
+  return { open, close };
 }
+
+const settingsModal = registerModal({
+  backdrop: settingsBackdrop,
+  closeButtons: [settingsClose],
+  focusOnOpen: () => darkModeToggle,
+  returnFocusTo: () => settingsTrigger,
+});
+
+const addPersonModal = registerModal({
+  backdrop: addPersonBackdrop,
+  closeButtons: [addPersonClose, addPersonCancel],
+  focusOnOpen: () => personNameInput,
+});
+
+const txModal = registerModal({
+  backdrop: txBackdrop,
+  closeButtons: [txClose, txCancel],
+  focusOnOpen: () => txAmountInput,
+});
+
+settingsTrigger?.addEventListener("click", () => {
+  settingsModal.open(settingsTrigger);
+});
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
 
-  if (settingsBackdrop && !settingsBackdrop.hidden) {
-    setSettingsOpen(false);
+  const openModal = modalRegistry.find((entry) => !entry.backdrop.hidden);
+  if (openModal) {
+    openModal.close();
   } else if (primaryNav?.classList.contains("is-open")) {
     setNavOpen(false);
     menuToggle?.focus();
@@ -90,15 +193,13 @@ document.addEventListener("keydown", (event) => {
 function applyTheme(isDark) {
   if (isDark) {
     document.documentElement.setAttribute("data-theme", "dark");
-    localStorage.setItem("settlr-theme", "dark");
+    localStorage.setItem(STORAGE_KEY_THEME, "dark");
   } else {
     document.documentElement.removeAttribute("data-theme");
-    localStorage.setItem("settlr-theme", "light");
+    localStorage.setItem(STORAGE_KEY_THEME, "light");
   }
 
-  if (darkModeToggle) {
-    darkModeToggle.setAttribute("aria-checked", String(isDark));
-  }
+  darkModeToggle?.setAttribute("aria-checked", String(isDark));
 }
 
 if (darkModeToggle) {
@@ -110,3 +211,281 @@ if (darkModeToggle) {
     applyTheme(!isCurrentlyDark);
   });
 }
+
+function openAddPersonModal(trigger) {
+  if (personNameInput) personNameInput.value = "";
+  if (personNameError) {
+    personNameError.textContent = "";
+    personNameError.hidden = true;
+  }
+  addPersonModal.open(trigger);
+}
+
+addPeopleEmptyBtn?.addEventListener("click", () => openAddPersonModal(addPeopleEmptyBtn));
+addPeopleBtn?.addEventListener("click", () => openAddPersonModal(addPeopleBtn));
+
+addPersonForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const rawName = personNameInput?.value.trim() || "";
+
+  if (!rawName) {
+    if (personNameError) {
+      personNameError.textContent = "Please enter a name.";
+      personNameError.hidden = false;
+    }
+    personNameInput?.focus();
+    return;
+  }
+
+  const duplicate = people.some(
+    (person) => person.name.toLowerCase() === rawName.toLowerCase()
+  );
+  if (duplicate) {
+    if (personNameError) {
+      personNameError.textContent = "This person is already in your list.";
+      personNameError.hidden = false;
+    }
+    personNameInput?.focus();
+    return;
+  }
+
+  people.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: rawName,
+    balance: null,
+    settled: false,
+  });
+
+  savePeople();
+  addPersonModal.close();
+  renderPeople();
+});
+
+function openTxModal(personId, mode, trigger) {
+  const person = people.find((entry) => entry.id === personId);
+  if (!person) return;
+
+  activeTx = { personId, mode };
+
+  const isReceive = mode === "receive";
+  if (txModalTitle) {
+    txModalTitle.textContent = isReceive
+      ? "Add money owed to me"
+      : "Subtract money owed by me";
+  }
+  if (txModalSubtitle) {
+    txModalSubtitle.textContent = `Person: ${person.name}`;
+  }
+  if (txSubmitBtn) {
+    txSubmitBtn.textContent = isReceive ? "Add Amount" : "Subtract Amount";
+    txSubmitBtn.classList.toggle("btn-primary--coral", !isReceive);
+  }
+  if (txAmountInput) txAmountInput.value = "";
+  if (txAmountError) {
+    txAmountError.textContent = "";
+    txAmountError.hidden = true;
+  }
+
+  txModal.open(trigger);
+}
+
+txForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!activeTx) return;
+
+  const amount = Number.parseFloat(txAmountInput?.value || "");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    if (txAmountError) {
+      txAmountError.textContent = "Please enter an amount greater than 0.";
+      txAmountError.hidden = false;
+    }
+    txAmountInput?.focus();
+    return;
+  }
+
+  const person = people.find((entry) => entry.id === activeTx.personId);
+  if (!person) return;
+
+  const current = person.balance ?? 0;
+  person.balance = roundCurrency(
+    activeTx.mode === "receive" ? current + amount : current - amount
+  );
+  person.settled = false;
+
+  savePeople();
+  activeTx = null;
+  txModal.close();
+  renderPeople();
+});
+
+function settlePerson(personId) {
+  const person = people.find((entry) => entry.id === personId);
+  if (!person) return;
+
+  person.balance = null;
+  person.settled = true;
+  savePeople();
+  renderPeople();
+}
+
+function removePerson(personId) {
+  people = people.filter((entry) => entry.id !== personId);
+  savePeople();
+  renderPeople();
+}
+
+function createActionButton({ label, iconSvg, modifierClass, title, ariaLabel, onClick }) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `action-btn ${modifierClass}`;
+  if (iconSvg) {
+    btn.innerHTML = iconSvg;
+  } else {
+    btn.textContent = label;
+  }
+  if (title) btn.title = title;
+  if (ariaLabel) btn.setAttribute("aria-label", ariaLabel);
+  btn.addEventListener("click", (event) => onClick(event.currentTarget));
+  return btn;
+}
+
+function createPersonCard(person) {
+  const card = document.createElement("article");
+  card.className = "person-card";
+
+  const top = document.createElement("div");
+  top.className = "person-card-top";
+
+  const identity = document.createElement("div");
+  identity.className = "person-identity";
+
+  const avatar = document.createElement("span");
+  avatar.className = "person-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = person.name.charAt(0).toUpperCase();
+
+  const meta = document.createElement("div");
+  meta.className = "person-meta";
+
+  const nameEl = document.createElement("h3");
+  nameEl.className = "person-name";
+  nameEl.textContent = person.name;
+
+  const statusEl = document.createElement("span");
+  statusEl.className = "person-status";
+
+  if (person.balance === null) {
+    statusEl.textContent = person.settled ? "Settled" : "No entries yet";
+  } else if (person.balance > 0) {
+    statusEl.textContent = "Owed to you";
+    statusEl.classList.add("person-status--receive");
+  } else if (person.balance < 0) {
+    statusEl.textContent = "Owed by you";
+    statusEl.classList.add("person-status--give");
+  } else {
+    statusEl.textContent = "Balanced";
+  }
+
+  meta.append(nameEl, statusEl);
+  identity.append(avatar, meta);
+
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "person-remove";
+  removeBtn.setAttribute("aria-label", `Remove ${person.name}`);
+  removeBtn.title = `Remove ${person.name}`;
+  removeBtn.innerHTML =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  removeBtn.addEventListener("click", () => removePerson(person.id));
+
+  top.append(identity, removeBtn);
+
+  const balanceEl = document.createElement("div");
+  balanceEl.className = "person-balance";
+  if (person.balance === null) {
+    balanceEl.textContent = "—";
+  } else {
+    balanceEl.textContent = formatMoney(person.balance);
+    if (person.balance > 0) {
+      balanceEl.classList.add("person-balance--receive");
+    } else if (person.balance < 0) {
+      balanceEl.classList.add("person-balance--give");
+    } else {
+      balanceEl.classList.add("person-balance--zero");
+    }
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "person-actions";
+
+  const addBtn = createActionButton({
+    iconSvg:
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+    modifierClass: "action-btn--receive",
+    title: "Add money owed to me",
+    ariaLabel: `Add money owed to me for ${person.name}`,
+    onClick: (target) => openTxModal(person.id, "receive", target),
+  });
+
+  const subBtn = createActionButton({
+    iconSvg:
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+    modifierClass: "action-btn--give",
+    title: "Subtract money owed by me",
+    ariaLabel: `Subtract money owed by me for ${person.name}`,
+    onClick: (target) => openTxModal(person.id, "give", target),
+  });
+
+  if (person.balance !== null) {
+    actions.classList.add("person-actions--with-settled");
+    const settledBtn = createActionButton({
+      label: "Settled",
+      modifierClass: "action-btn--settled",
+      title: "Mark all owing as settled",
+      onClick: () => settlePerson(person.id),
+    });
+    actions.append(addBtn, settledBtn, subBtn);
+  } else {
+    actions.append(addBtn, subBtn);
+  }
+
+  card.append(top, balanceEl, actions);
+  return card;
+}
+
+function renderPeople() {
+  if (!emptyState || !peopleWorkspace || !peopleGrid || !peopleCount || !searchEmpty) {
+    return;
+  }
+
+  const hasPeople = people.length > 0;
+  emptyState.hidden = hasPeople;
+  peopleWorkspace.hidden = !hasPeople;
+
+  if (!hasPeople) {
+    peopleGrid.innerHTML = "";
+    searchEmpty.hidden = true;
+    return;
+  }
+
+  peopleCount.textContent = String(people.length);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filtered = normalizedQuery
+    ? people.filter((person) => person.name.toLowerCase().includes(normalizedQuery))
+    : people;
+
+  peopleGrid.innerHTML = "";
+  filtered.forEach((person) => {
+    peopleGrid.appendChild(createPersonCard(person));
+  });
+
+  searchEmpty.hidden = filtered.length > 0;
+}
+
+personSearchInput?.addEventListener("input", (event) => {
+  searchQuery = event.target.value;
+  renderPeople();
+});
+
+renderPeople();
