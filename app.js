@@ -359,10 +359,13 @@ function createPersonCard(person) {
   const identity = document.createElement("div");
   identity.className = "person-identity";
 
-  const avatar = document.createElement("span");
-  avatar.className = "person-avatar";
-  avatar.setAttribute("aria-hidden", "true");
-  avatar.textContent = person.name.charAt(0).toUpperCase();
+  const accent = document.createElement("span");
+  accent.className = "person-accent";
+  accent.setAttribute("aria-hidden", "true");
+  if (person.balance !== null) {
+    if (person.balance > 0) accent.classList.add("person-accent--receive");
+    else if (person.balance < 0) accent.classList.add("person-accent--give");
+  }
 
   const meta = document.createElement("div");
   meta.className = "person-meta";
@@ -387,18 +390,7 @@ function createPersonCard(person) {
   }
 
   meta.append(nameEl, statusEl);
-  identity.append(avatar, meta);
-
-  const removeBtn = document.createElement("button");
-  removeBtn.type = "button";
-  removeBtn.className = "person-remove";
-  removeBtn.setAttribute("aria-label", `Remove ${person.name}`);
-  removeBtn.title = `Remove ${person.name}`;
-  removeBtn.innerHTML =
-    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  removeBtn.addEventListener("click", () => removePerson(person.id));
-
-  top.append(identity, removeBtn);
+  identity.append(accent, meta);
 
   const balanceEl = document.createElement("div");
   balanceEl.className = "person-balance";
@@ -414,6 +406,21 @@ function createPersonCard(person) {
       balanceEl.classList.add("person-balance--zero");
     }
   }
+
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "person-remove";
+  removeBtn.setAttribute("aria-label", `Remove ${person.name}`);
+  removeBtn.title = `Remove ${person.name}`;
+  removeBtn.innerHTML =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  removeBtn.addEventListener("click", () => removePerson(person.id));
+
+  const right = document.createElement("div");
+  right.className = "person-right";
+  right.append(balanceEl, removeBtn);
+
+  top.append(identity, right);
 
   const actions = document.createElement("div");
   actions.className = "person-actions";
@@ -449,7 +456,7 @@ function createPersonCard(person) {
     actions.append(addBtn, subBtn);
   }
 
-  card.append(top, balanceEl, actions);
+  card.append(top, actions);
   return card;
 }
 
