@@ -98,12 +98,13 @@ function saveHistory() {
   localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(historyEntries));
 }
 
-function addHistoryEntry({ personName, type, amount }) {
+function addHistoryEntry({ personName, type, amount, balanceAfter = null }) {
   historyEntries.unshift({
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     personName,
     type,
     amount,
+    balanceAfter,
     timestamp: Date.now(),
   });
   saveHistory();
@@ -361,6 +362,7 @@ txForm?.addEventListener("submit", (event) => {
     personName: person.name,
     type: activeTx.mode,
     amount: roundCurrency(amount),
+    balanceAfter: person.balance,
   });
 
   savePeople();
@@ -581,13 +583,23 @@ function createHistoryRow(entry) {
   statusEl.className = "person-status";
   const timeText = formatTimestamp(entry.timestamp);
   if (entry.type === "receive") {
-    statusEl.textContent = `Owed to you · ${timeText}`;
+    const balText =
+      typeof entry.balanceAfter === "number"
+        ? ` · Bal: ${formatMoney(entry.balanceAfter)}`
+        : "";
+    statusEl.textContent = `+ Added · ${timeText}${balText}`;
     statusEl.classList.add("person-status--receive");
   } else if (entry.type === "give") {
-    statusEl.textContent = `Owed by you · ${timeText}`;
+    const balText =
+      typeof entry.balanceAfter === "number"
+        ? ` · Bal: ${formatMoney(entry.balanceAfter)}`
+        : "";
+    statusEl.textContent = `− Subtracted · ${timeText}${balText}`;
     statusEl.classList.add("person-status--give");
   } else {
-    statusEl.textContent = `Marked settled · ${timeText}`;
+    const cleared =
+      typeof entry.amount === "number" ? ` · Cleared ${formatMoney(entry.amount)}` : "";
+    statusEl.textContent = `Settled${cleared} · ${timeText}`;
   }
 
   meta.append(nameEl, statusEl);
@@ -602,9 +614,7 @@ function createHistoryRow(entry) {
     amountEl.textContent = formatMoney(-entry.amount);
     amountEl.classList.add("history-amount--give");
   } else {
-    const cleared =
-      typeof entry.amount === "number" ? ` (${formatMoney(entry.amount)})` : "";
-    amountEl.textContent = `Settled${cleared}`;
+    amountEl.textContent = "Settled";
     amountEl.classList.add("history-amount--settled");
   }
 
