@@ -18,6 +18,9 @@ const darkModeToggle = document.querySelector("#dark-mode-toggle");
 const personSearchInput = document.querySelector("#person-search");
 const emptyState = document.querySelector("#empty-state");
 const peopleWorkspace = document.querySelector("#people-workspace");
+const totalReceiveEl = document.querySelector("#total-receive");
+const totalGiveEl = document.querySelector("#total-give");
+const overallNetEl = document.querySelector("#overall-net");
 const peopleCount = document.querySelector("#people-count");
 const peopleGrid = document.querySelector("#people-grid");
 const searchEmpty = document.querySelector("#search-empty");
@@ -114,12 +117,13 @@ function roundCurrency(value) {
   return Math.round(value * 100) / 100;
 }
 
-function formatMoney(value) {
+function formatMoney(value, { signed = true } = {}) {
   const abs = Math.abs(value);
   const formatted = abs.toLocaleString("en-IN", {
     minimumFractionDigits: Number.isInteger(abs) ? 0 : 2,
     maximumFractionDigits: 2,
   });
+  if (!signed) return `₹${formatted}`;
   if (value > 0) return `+₹${formatted}`;
   if (value < 0) return `-₹${formatted}`;
   return "₹0";
@@ -519,6 +523,37 @@ function createPersonCard(person) {
   return card;
 }
 
+function renderSummary() {
+  if (!totalReceiveEl || !totalGiveEl || !overallNetEl) return;
+
+  let totalReceive = 0;
+  let totalGive = 0;
+
+  people.forEach((person) => {
+    if (typeof person.balance !== "number") return;
+    if (person.balance > 0) {
+      totalReceive += person.balance;
+    } else if (person.balance < 0) {
+      totalGive += Math.abs(person.balance);
+    }
+  });
+
+  totalReceive = roundCurrency(totalReceive);
+  totalGive = roundCurrency(totalGive);
+  const overallNet = roundCurrency(totalReceive - totalGive);
+
+  totalReceiveEl.textContent = formatMoney(totalReceive, { signed: false });
+  totalGiveEl.textContent = formatMoney(totalGive, { signed: false });
+  overallNetEl.textContent = formatMoney(overallNet);
+
+  overallNetEl.classList.remove("summary-value--receive", "summary-value--give");
+  if (overallNet > 0) {
+    overallNetEl.classList.add("summary-value--receive");
+  } else if (overallNet < 0) {
+    overallNetEl.classList.add("summary-value--give");
+  }
+}
+
 function renderPeople() {
   if (!emptyState || !peopleWorkspace || !peopleGrid || !peopleCount || !searchEmpty) {
     return;
@@ -534,6 +569,7 @@ function renderPeople() {
     return;
   }
 
+  renderSummary();
   peopleCount.textContent = String(people.length);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
