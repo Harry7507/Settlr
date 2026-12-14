@@ -47,7 +47,6 @@ const txCancel = document.querySelector("#tx-cancel");
 const txForm = document.querySelector("#tx-form");
 const txModalTitle = document.querySelector("#tx-modal-title");
 const txModalSubtitle = document.querySelector("#tx-modal-subtitle");
-const txAmountWrap = document.querySelector("#tx-amount-wrap");
 const txAmountInput = document.querySelector("#tx-amount-input");
 const txAmountError = document.querySelector("#tx-amount-error");
 const txNoteInput = document.querySelector("#tx-note-input");
@@ -345,8 +344,10 @@ function openTxModal(personId, mode, trigger) {
   txModal.open(trigger);
 }
 
-txAmountWrap?.addEventListener("click", () => {
-  txAmountInput?.focus();
+document.querySelectorAll(".outlined-field").forEach((field) => {
+  field.addEventListener("click", () => {
+    field.querySelector("input")?.focus();
+  });
 });
 
 txForm?.addEventListener("submit", (event) => {

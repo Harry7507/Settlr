@@ -269,7 +269,7 @@ textarea {
 }
 
 .modal-body {
-  padding: 16px 20px;
+  padding: 20px 20px 16px;
 }
 
 .modal-form {
@@ -286,99 +286,105 @@ textarea {
 }
 
 .field-group + .field-group {
-  margin-top: 14px;
-}
-
-.field-label {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 0.825rem;
-  font-weight: 600;
-  color: var(--text-secondary);
+  margin-top: 18px;
 }
 
 .field-optional {
   font-weight: 400;
-  color: var(--text-muted);
+  color: inherit;
+  opacity: 0.85;
 }
 
-.field-input {
-  width: 100%;
-  height: 42px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-page);
-  color: var(--text-primary);
-  font-size: 0.925rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.field-input::placeholder {
-  color: var(--text-muted);
-}
-
-.field-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.modal-dialog--coral .field-input:focus {
-  border-color: var(--brand-coral);
-  box-shadow: 0 0 0 3px var(--focus-ring-coral);
-}
-
-.input-prefix-wrap {
+.outlined-field {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 5px;
   width: 100%;
-  height: 42px;
+  height: 46px;
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background-color: var(--bg-page);
+  background-color: transparent;
   cursor: text;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.input-prefix-wrap:focus-within {
+.outlined-field:hover {
+  border-color: var(--text-muted);
+}
+
+.outlined-field:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.modal-dialog--coral .input-prefix-wrap:focus-within {
+.modal-dialog--coral .outlined-field:focus-within {
   border-color: var(--brand-coral);
-  box-shadow: 0 0 0 3px var(--focus-ring-coral);
+  box-shadow: inset 0 0 0 1px var(--brand-coral);
 }
 
-.input-prefix {
-  font-size: 0.925rem;
+.outlined-label {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  padding: 0 5px;
+  background-color: var(--bg-surface);
+  font-size: 0.9rem;
   font-weight: 500;
-  color: var(--text-secondary);
-  line-height: 1;
+  line-height: 1.1;
+  color: var(--text-muted);
+  pointer-events: none;
   user-select: none;
-  flex-shrink: 0;
-  transition: color 0.15s ease;
+  white-space: nowrap;
+  transition:
+    top 0.15s ease,
+    transform 0.15s ease,
+    font-size 0.15s ease,
+    color 0.15s ease;
 }
 
-.input-prefix-wrap:focus-within .input-prefix {
-  color: var(--text-primary);
+.outlined-field:focus-within .outlined-label,
+.field-input:not(:placeholder-shown) + .outlined-label {
+  top: 0;
+  transform: translateY(-50%);
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 
-.field-input--prefixed {
+.outlined-field:focus-within .outlined-label {
+  color: var(--accent);
+}
+
+.modal-dialog--coral .outlined-field:focus-within .outlined-label {
+  color: var(--brand-coral);
+}
+
+.field-input {
+  width: 100%;
   height: 100%;
   padding: 0;
   border: none;
   border-radius: 0;
   background-color: transparent;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  caret-color: var(--accent);
   flex: 1;
   min-width: 0;
 }
 
-.field-input--prefixed:focus,
-.modal-dialog--coral .field-input--prefixed:focus {
+.modal-dialog--coral .field-input {
+  caret-color: var(--brand-coral);
+}
+
+.field-input::placeholder {
+  color: transparent;
+}
+
+.field-input:focus,
+.modal-dialog--coral .field-input:focus {
   outline: none;
   border-color: transparent;
   box-shadow: none;
@@ -396,8 +402,9 @@ textarea {
 }
 
 .field-error {
-  margin: 8px 0 0;
-  font-size: 0.8rem;
+  margin: 6px 0 0;
+  padding-left: 14px;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--brand-coral);
 }
