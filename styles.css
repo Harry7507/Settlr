@@ -22,6 +22,7 @@
   --border: #d6d6d6;
   --backdrop-color: rgba(0, 0, 0, 0.45);
   --focus-ring: rgba(13, 148, 134, 0.22);
+  --focus-ring-coral: rgba(245, 68, 97, 0.22);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 4px 10px -6px rgba(0, 0, 0, 0.08);
   --switch-track: #c2c2c2;
@@ -55,6 +56,7 @@
   --border: #383838;
   --backdrop-color: rgba(0, 0, 0, 0.55);
   --focus-ring: rgba(20, 184, 166, 0.24);
+  --focus-ring-coral: rgba(251, 90, 116, 0.24);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 14px 30px -6px rgba(0, 0, 0, 0.55), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
   --switch-track: #4d4d4d;
@@ -283,12 +285,21 @@ textarea {
   padding: 0 20px 18px;
 }
 
+.field-group + .field-group {
+  margin-top: 14px;
+}
+
 .field-label {
   display: block;
   margin-bottom: 8px;
   font-size: 0.825rem;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+.field-optional {
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .field-input {
@@ -311,6 +322,77 @@ textarea {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.modal-dialog--coral .field-input:focus {
+  border-color: var(--brand-coral);
+  box-shadow: 0 0 0 3px var(--focus-ring-coral);
+}
+
+.input-prefix-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-page);
+  cursor: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input-prefix-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.modal-dialog--coral .input-prefix-wrap:focus-within {
+  border-color: var(--brand-coral);
+  box-shadow: 0 0 0 3px var(--focus-ring-coral);
+}
+
+.input-prefix {
+  font-size: 0.925rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  line-height: 1;
+  user-select: none;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.input-prefix-wrap:focus-within .input-prefix {
+  color: var(--text-primary);
+}
+
+.field-input--prefixed {
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  flex: 1;
+  min-width: 0;
+}
+
+.field-input--prefixed:focus,
+.modal-dialog--coral .field-input--prefixed:focus {
+  outline: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.field-input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.field-input[type="number"]::-webkit-outer-spin-button,
+.field-input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .field-error {
@@ -925,6 +1007,14 @@ textarea {
 
 .history-item:last-child {
   border-bottom: none;
+}
+
+.history-note {
+  margin: 2px 0;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  word-break: break-word;
 }
 
 .history-amount {

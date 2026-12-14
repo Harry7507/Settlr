@@ -41,13 +41,16 @@ const personNameInput = document.querySelector("#person-name-input");
 const personNameError = document.querySelector("#person-name-error");
 
 const txBackdrop = document.querySelector("#tx-backdrop");
+const txModalDialog = document.querySelector("#tx-modal");
 const txClose = document.querySelector("#tx-close");
 const txCancel = document.querySelector("#tx-cancel");
 const txForm = document.querySelector("#tx-form");
 const txModalTitle = document.querySelector("#tx-modal-title");
 const txModalSubtitle = document.querySelector("#tx-modal-subtitle");
+const txAmountWrap = document.querySelector("#tx-amount-wrap");
 const txAmountInput = document.querySelector("#tx-amount-input");
 const txAmountError = document.querySelector("#tx-amount-error");
+const txNoteInput = document.querySelector("#tx-note-input");
 const txSubmitBtn = document.querySelector("#tx-submit-btn");
 
 let people = loadPeople();
@@ -101,13 +104,14 @@ function saveHistory() {
   localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(historyEntries));
 }
 
-function addHistoryEntry({ personName, type, amount, balanceAfter = null }) {
+function addHistoryEntry({ personName, type, amount, balanceAfter = null, note = "" }) {
   historyEntries.unshift({
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     personName,
     type,
     amount,
     balanceAfter,
+    note: typeof note === "string" ? note.trim() : "",
     timestamp: Date.now(),
   });
   saveHistory();
@@ -318,6 +322,7 @@ function openTxModal(personId, mode, trigger) {
   activeTx = { personId, mode };
 
   const isReceive = mode === "receive";
+  txModalDialog?.classList.toggle("modal-dialog--coral", !isReceive);
   if (txModalTitle) {
     txModalTitle.textContent = isReceive
       ? "Add money owed to me"
@@ -331,6 +336,7 @@ function openTxModal(personId, mode, trigger) {
     txSubmitBtn.classList.toggle("btn-primary--coral", !isReceive);
   }
   if (txAmountInput) txAmountInput.value = "";
+  if (txNoteInput) txNoteInput.value = "";
   if (txAmountError) {
     txAmountError.textContent = "";
     txAmountError.hidden = true;
@@ -338,6 +344,10 @@ function openTxModal(personId, mode, trigger) {
 
   txModal.open(trigger);
 }
+
+txAmountWrap?.addEventListener("click", () => {
+  txAmountInput?.focus();
+});
 
 txForm?.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -362,11 +372,14 @@ txForm?.addEventListener("submit", (event) => {
   );
   person.settled = false;
 
+  const note = txNoteInput?.value.trim() || "";
+
   addHistoryEntry({
     personName: person.name,
     type: activeTx.mode,
     amount: roundCurrency(amount),
     balanceAfter: person.balance,
+    note,
   });
 
   savePeople();
@@ -638,7 +651,17 @@ function createHistoryRow(entry) {
     statusEl.textContent = `Settled${cleared} · ${timeText}`;
   }
 
-  meta.append(nameEl, statusEl);
+  meta.append(nameEl);
+
+  const trimmedNote = typeof entry.note === "string" ? entry.note.trim() : "";
+  if (trimmedNote) {
+    const noteEl = document.createElement("p");
+    noteEl.className = "history-note";
+    noteEl.textContent = trimmedNote;
+    meta.append(noteEl);
+  }
+
+  meta.append(statusEl);
   identity.append(accent, meta);
 
   const amountEl = document.createElement("div");

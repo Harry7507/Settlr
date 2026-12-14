@@ -230,7 +230,6 @@
             type="text"
             class="field-input"
             id="person-name-input"
-            placeholder="e.g. Alex"
             autocomplete="off"
             maxlength="50"
           />
@@ -276,16 +275,32 @@
 
       <form class="modal-form" id="tx-form" novalidate>
         <div class="modal-body">
-          <label class="field-label" for="tx-amount-input">Amount (₹)</label>
-          <input
-            type="number"
-            class="field-input"
-            id="tx-amount-input"
-            placeholder="0.00"
-            step="any"
-            min="0.01"
-          />
-          <p class="field-error" id="tx-amount-error" hidden></p>
+          <div class="field-group">
+            <label class="field-label" for="tx-amount-input">Amount</label>
+            <div class="input-prefix-wrap" id="tx-amount-wrap">
+              <span class="input-prefix" aria-hidden="true">Rs.</span>
+              <input
+                type="number"
+                class="field-input field-input--prefixed"
+                id="tx-amount-input"
+                step="any"
+                min="0.01"
+              />
+            </div>
+            <p class="field-error" id="tx-amount-error" hidden></p>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="tx-note-input">
+              Note <span class="field-optional">(optional)</span>
+            </label>
+            <input
+              type="text"
+              class="field-input"
+              id="tx-note-input"
+              autocomplete="off"
+              maxlength="80"
+            />
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="tx-cancel">Cancel</button>
