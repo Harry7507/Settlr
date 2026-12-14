@@ -1,6 +1,10 @@
 const STORAGE_KEY_PEOPLE = "settlr-people";
+const STORAGE_KEY_HISTORY = "settlr-history";
 const STORAGE_KEY_THEME = "settlr-theme";
 
+const brandLink = document.querySelector(".brand");
+const navHome = document.querySelector("#nav-home");
+const navHistory = document.querySelector("#nav-history");
 const menuToggle = document.querySelector(".menu-toggle");
 const primaryNav = document.querySelector("#primary-nav");
 const navBackdrop = document.querySelector("#nav-backdrop");
@@ -20,6 +24,12 @@ const searchEmpty = document.querySelector("#search-empty");
 const addPeopleEmptyBtn = document.querySelector("#add-people-empty-btn");
 const addPeopleBtn = document.querySelector("#add-people-btn");
 
+const historyView = document.querySelector("#history-view");
+const historyCount = document.querySelector("#history-count");
+const historyList = document.querySelector("#history-list");
+const historyEmpty = document.querySelector("#history-empty");
+const clearHistoryBtn = document.querySelector("#clear-history-btn");
+
 const addPersonBackdrop = document.querySelector("#add-person-backdrop");
 const addPersonClose = document.querySelector("#add-person-close");
 const addPersonCancel = document.querySelector("#add-person-cancel");
@@ -38,6 +48,8 @@ const txAmountError = document.querySelector("#tx-amount-error");
 const txSubmitBtn = document.querySelector("#tx-submit-btn");
 
 let people = loadPeople();
+let historyEntries = loadHistory();
+let activeView = "home";
 let searchQuery = "";
 let activeTx = null;
 const modalRegistry = [];
@@ -62,6 +74,39 @@ function loadPeople() {
 
 function savePeople() {
   localStorage.setItem(STORAGE_KEY_PEOPLE, JSON.stringify(people));
+}
+
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item) =>
+        item &&
+        typeof item.id === "string" &&
+        typeof item.personName === "string" &&
+        typeof item.type === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory() {
+  localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(historyEntries));
+}
+
+function addHistoryEntry({ personName, type, amount }) {
+  historyEntries.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    personName,
+    type,
+    amount,
+    timestamp: Date.now(),
+  });
+  saveHistory();
 }
 
 function roundCurrency(value) {
@@ -312,20 +357,32 @@ txForm?.addEventListener("submit", (event) => {
   );
   person.settled = false;
 
+  addHistoryEntry({
+    personName: person.name,
+    type: activeTx.mode,
+    amount: roundCurrency(amount),
+  });
+
   savePeople();
   activeTx = null;
   txModal.close();
-  renderPeople();
+  renderCurrentView();
 });
 
 function settlePerson(personId) {
   const person = people.find((entry) => entry.id === personId);
   if (!person) return;
 
+  addHistoryEntry({
+    personName: person.name,
+    type: "settled",
+    amount: person.balance,
+  });
+
   person.balance = null;
   person.settled = true;
   savePeople();
-  renderPeople();
+  renderCurrentView();
 }
 
 function removePerson(personId) {
@@ -490,9 +547,157 @@ function renderPeople() {
   searchEmpty.hidden = filtered.length > 0;
 }
 
-personSearchInput?.addEventListener("input", (event) => {
-  searchQuery = event.target.value;
-  renderPeople();
+function formatTimestamp(ts) {
+  if (!ts) return "";
+  return new Date(ts).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function createHistoryRow(entry) {
+  const row = document.createElement("article");
+  row.className = "history-item";
+
+  const identity = document.createElement("div");
+  identity.className = "person-identity";
+
+  const accent = document.createElement("span");
+  accent.className = "person-accent";
+  accent.setAttribute("aria-hidden", "true");
+  if (entry.type === "receive") accent.classList.add("person-accent--receive");
+  else if (entry.type === "give") accent.classList.add("person-accent--give");
+
+  const meta = document.createElement("div");
+  meta.className = "person-meta";
+
+  const nameEl = document.createElement("h3");
+  nameEl.className = "person-name";
+  nameEl.textContent = entry.personName;
+
+  const statusEl = document.createElement("span");
+  statusEl.className = "person-status";
+  const timeText = formatTimestamp(entry.timestamp);
+  if (entry.type === "receive") {
+    statusEl.textContent = `Owed to you · ${timeText}`;
+    statusEl.classList.add("person-status--receive");
+  } else if (entry.type === "give") {
+    statusEl.textContent = `Owed by you · ${timeText}`;
+    statusEl.classList.add("person-status--give");
+  } else {
+    statusEl.textContent = `Marked settled · ${timeText}`;
+  }
+
+  meta.append(nameEl, statusEl);
+  identity.append(accent, meta);
+
+  const amountEl = document.createElement("div");
+  amountEl.className = "history-amount";
+  if (entry.type === "receive") {
+    amountEl.textContent = formatMoney(entry.amount);
+    amountEl.classList.add("history-amount--receive");
+  } else if (entry.type === "give") {
+    amountEl.textContent = formatMoney(-entry.amount);
+    amountEl.classList.add("history-amount--give");
+  } else {
+    const cleared =
+      typeof entry.amount === "number" ? ` (${formatMoney(entry.amount)})` : "";
+    amountEl.textContent = `Settled${cleared}`;
+    amountEl.classList.add("history-amount--settled");
+  }
+
+  row.append(identity, amountEl);
+  return row;
+}
+
+function renderHistory() {
+  if (!historyView || !historyList || !historyCount || !historyEmpty || !clearHistoryBtn) {
+    return;
+  }
+
+  historyCount.textContent = String(historyEntries.length);
+  clearHistoryBtn.hidden = historyEntries.length === 0;
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filtered = normalizedQuery
+    ? historyEntries.filter((entry) =>
+        entry.personName.toLowerCase().includes(normalizedQuery)
+      )
+    : historyEntries;
+
+  historyList.innerHTML = "";
+  filtered.forEach((entry) => {
+    historyList.appendChild(createHistoryRow(entry));
+  });
+
+  if (historyEntries.length === 0) {
+    historyEmpty.textContent = "No transaction history yet.";
+    historyEmpty.hidden = false;
+  } else if (filtered.length === 0) {
+    historyEmpty.textContent = "No matching history found.";
+    historyEmpty.hidden = false;
+  } else {
+    historyEmpty.hidden = true;
+  }
+}
+
+function renderCurrentView() {
+  const isHistory = activeView === "history";
+  if (historyView) historyView.hidden = !isHistory;
+
+  if (isHistory) {
+    if (emptyState) emptyState.hidden = true;
+    if (peopleWorkspace) peopleWorkspace.hidden = true;
+    renderHistory();
+  } else {
+    renderPeople();
+  }
+}
+
+function setActiveView(view) {
+  activeView = view;
+  const isHistory = view === "history";
+
+  navHome?.classList.toggle("is-active", !isHistory);
+  navHistory?.classList.toggle("is-active", isHistory);
+
+  if (isHistory) {
+    navHome?.removeAttribute("aria-current");
+    navHistory?.setAttribute("aria-current", "page");
+  } else {
+    navHistory?.removeAttribute("aria-current");
+    navHome?.setAttribute("aria-current", "page");
+  }
+
+  renderCurrentView();
+}
+
+navHome?.addEventListener("click", (event) => {
+  event.preventDefault();
+  setActiveView("home");
 });
 
-renderPeople();
+navHistory?.addEventListener("click", (event) => {
+  event.preventDefault();
+  setActiveView("history");
+});
+
+brandLink?.addEventListener("click", (event) => {
+  event.preventDefault();
+  setActiveView("home");
+});
+
+clearHistoryBtn?.addEventListener("click", () => {
+  historyEntries = [];
+  saveHistory();
+  renderHistory();
+});
+
+personSearchInput?.addEventListener("input", (event) => {
+  searchQuery = event.target.value;
+  renderCurrentView();
+});
+
+renderCurrentView();

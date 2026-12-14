@@ -57,7 +57,8 @@
         </div>
 
         <ul class="nav-list">
-          <li><a href="#home" class="nav-link is-active" aria-current="page">Home</a></li>
+          <li><a href="#home" class="nav-link is-active" id="nav-home" aria-current="page">Home</a></li>
+          <li><a href="#history" class="nav-link" id="nav-history">History</a></li>
           <li>
             <button
               type="button"
@@ -159,6 +160,21 @@
 
         <div class="people-grid" id="people-grid"></div>
         <p class="search-empty" id="search-empty" hidden>No matching person found.</p>
+      </div>
+
+      <div class="history-view" id="history-view" hidden>
+        <div class="main-toolbar">
+          <div class="toolbar-heading">
+            <h1 class="section-title">History</h1>
+            <span class="people-count" id="history-count">0</span>
+          </div>
+          <button type="button" class="btn-secondary" id="clear-history-btn" hidden>
+            Clear History
+          </button>
+        </div>
+
+        <div class="history-list" id="history-list"></div>
+        <p class="search-empty" id="history-empty" hidden>No transaction history yet.</p>
       </div>
     </div>
   </main>
