@@ -50,6 +50,7 @@ const personSuggestionsList = document.querySelector("#person-suggestions-list")
 
 const personHistoryBackdrop = document.querySelector("#person-history-backdrop");
 const personHistoryClose = document.querySelector("#person-history-close");
+const personHistoryFavorite = document.querySelector("#person-history-favorite");
 const personHistoryAvatar = document.querySelector("#person-history-avatar");
 const personHistoryTitle = document.querySelector("#person-history-title");
 const personHistorySubtitle = document.querySelector("#person-history-subtitle");
@@ -81,6 +82,7 @@ let pendingAvatarDataUrl = null;
 let pendingAvatarColorIndex = 0;
 let activeHistoryPersonId = null;
 const modalRegistry = [];
+const openModalStack = [];
 
 const AVATAR_PALETTE = [
   { fg: "#6366f1", bg: "rgba(99, 102, 241, 0.16)" },
@@ -261,17 +263,20 @@ function upsertDirectoryPerson(person) {
   if (!person || !person.id || !person.name) return;
   const colorIndex = getAvatarColorIndex(person);
   const avatar = typeof person.avatar === "string" && person.avatar ? person.avatar : null;
+  const favorite = Boolean(person.favorite);
   const existing = directory.find((entry) => entry.id === person.id);
   if (existing) {
     existing.name = person.name;
     existing.avatar = avatar;
     existing.avatarColorIndex = colorIndex;
+    existing.favorite = favorite;
   } else {
     directory.unshift({
       id: person.id,
       name: person.name,
       avatar,
       avatarColorIndex: colorIndex,
+      favorite,
     });
   }
   saveDirectory();
@@ -288,6 +293,7 @@ function syncDirectoryAndIds() {
       person.avatarColorIndex = colorIndex;
       peopleChanged = true;
     }
+    const favorite = Boolean(person.favorite);
     const existing = directory.find((entry) => entry.id === person.id);
     const avatar = typeof person.avatar === "string" && person.avatar ? person.avatar : null;
     if (!existing) {
@@ -296,12 +302,18 @@ function syncDirectoryAndIds() {
         name: person.name,
         avatar,
         avatarColorIndex: colorIndex,
+        favorite,
       });
       directoryChanged = true;
-    } else if (existing.name !== person.name || existing.avatar !== avatar) {
+    } else if (
+      existing.name !== person.name ||
+      existing.avatar !== avatar ||
+      Boolean(existing.favorite) !== favorite
+    ) {
       existing.name = person.name;
       existing.avatar = avatar;
       existing.avatarColorIndex = colorIndex;
+      existing.favorite = favorite;
       directoryChanged = true;
     }
   });
@@ -439,10 +451,15 @@ function registerModal({ backdrop, closeButtons, focusOnOpen, returnFocusTo }) {
   if (!backdrop) return { open: () => {}, close: () => {} };
 
   let lastTrigger = null;
+  const entry = { backdrop, close: null };
 
   const open = (trigger = null) => {
     lastTrigger = trigger || document.activeElement;
     setNavOpen(false);
+    const existingIdx = openModalStack.indexOf(entry);
+    if (existingIdx !== -1) openModalStack.splice(existingIdx, 1);
+    openModalStack.push(entry);
+    backdrop.style.zIndex = String(300 + openModalStack.length);
     backdrop.hidden = false;
     focusOnOpen?.()?.focus();
   };
@@ -450,11 +467,16 @@ function registerModal({ backdrop, closeButtons, focusOnOpen, returnFocusTo }) {
   const close = () => {
     if (backdrop.hidden) return;
     backdrop.hidden = true;
+    backdrop.style.removeProperty("z-index");
+    const idx = openModalStack.indexOf(entry);
+    if (idx !== -1) openModalStack.splice(idx, 1);
     const target = returnFocusTo?.() || lastTrigger;
     if (target && typeof target.focus === "function" && document.contains(target)) {
       target.focus();
     }
   };
+
+  entry.close = close;
 
   closeButtons.forEach((btn) => {
     btn?.addEventListener("click", close);
@@ -466,7 +488,7 @@ function registerModal({ backdrop, closeButtons, focusOnOpen, returnFocusTo }) {
     }
   });
 
-  modalRegistry.push({ backdrop, close });
+  modalRegistry.push(entry);
   return { open, close };
 }
 
@@ -502,9 +524,11 @@ settingsTrigger?.addEventListener("click", () => {
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
 
-  const openModal = modalRegistry.find((entry) => !entry.backdrop.hidden);
-  if (openModal) {
-    openModal.close();
+  const topModal =
+    openModalStack[openModalStack.length - 1] ||
+    modalRegistry.find((entry) => !entry.backdrop.hidden);
+  if (topModal) {
+    topModal.close();
   } else if (primaryNav?.classList.contains("is-open")) {
     setNavOpen(false);
     menuToggle?.focus();
@@ -580,6 +604,7 @@ function restorePersonFromDirectory(dirPerson, overrideAvatar = null) {
     settled: lastEntry?.type === "settled",
     avatar: finalAvatar,
     avatarColorIndex: colorIndex,
+    favorite: Boolean(dirPerson.favorite),
   };
 
   if (overrideAvatar) {
@@ -612,6 +637,8 @@ function renderPersonSuggestions() {
     return;
   }
 
+  available.sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)));
+
   available.forEach((dirPerson) => {
     const itemBtn = document.createElement("button");
     itemBtn.type = "button";
@@ -624,7 +651,7 @@ function renderPersonSuggestions() {
 
     const nameEl = document.createElement("span");
     nameEl.className = "person-suggestion-name";
-    nameEl.textContent = dirPerson.name;
+    nameEl.textContent = dirPerson.favorite ? `★ ${dirPerson.name}` : dirPerson.name;
 
     itemBtn.append(avatarEl, nameEl);
     itemBtn.addEventListener("click", () => {
@@ -754,6 +781,99 @@ document.querySelectorAll(".outlined-field").forEach((field) => {
   });
 });
 
+function openEditHistoryModal(entryId, trigger) {
+  const entry = historyEntries.find((item) => item.id === entryId);
+  if (!entry || (entry.type !== "receive" && entry.type !== "give")) return;
+
+  activeTx = {
+    editEntryId: entry.id,
+    mode: entry.type,
+    personId: entry.personId || null,
+    personName: entry.personName,
+  };
+
+  const isReceive = entry.type === "receive";
+  txModalDialog?.classList.toggle("modal-dialog--coral", !isReceive);
+  if (txModalTitle) {
+    txModalTitle.textContent = isReceive
+      ? "Edit added amount"
+      : "Edit subtracted amount";
+  }
+  if (txModalSubtitle) {
+    txModalSubtitle.textContent = `Person: ${entry.personName}`;
+  }
+  if (txSubmitBtn) {
+    txSubmitBtn.textContent = "Save Changes";
+    txSubmitBtn.classList.toggle("btn-primary--coral", !isReceive);
+  }
+  if (txAmountInput) txAmountInput.value = String(entry.amount);
+  if (txNoteInput) txNoteInput.value = entry.note || "";
+  if (txAmountError) {
+    txAmountError.textContent = "";
+    txAmountError.hidden = true;
+  }
+
+  txModal.open(trigger);
+}
+
+function recalculatePersonState(personId, personName = "") {
+  const normalizedName = personName.trim().toLowerCase();
+  const matchesPerson = (entry) =>
+    personId && entry.personId
+      ? entry.personId === personId
+      : entry.personName.trim().toLowerCase() === normalizedName;
+
+  const chronological = historyEntries.filter(matchesPerson).reverse();
+  let runningBalance = null;
+  let isSettled = false;
+
+  chronological.forEach((entry) => {
+    if (entry.type === "receive") {
+      runningBalance = roundCurrency((runningBalance ?? 0) + entry.amount);
+      entry.balanceAfter = runningBalance;
+      isSettled = false;
+    } else if (entry.type === "give") {
+      runningBalance = roundCurrency((runningBalance ?? 0) - entry.amount);
+      entry.balanceAfter = runningBalance;
+      isSettled = false;
+    } else if (entry.type === "settled") {
+      entry.amount = runningBalance;
+      entry.balanceAfter = null;
+      runningBalance = null;
+      isSettled = true;
+    }
+  });
+
+  const activePerson = people.find((p) =>
+    personId ? p.id === personId : p.name.trim().toLowerCase() === normalizedName
+  );
+  if (activePerson) {
+    activePerson.balance = runningBalance;
+    activePerson.settled = runningBalance === null ? isSettled : false;
+  }
+}
+
+function refreshAfterHistoryChange() {
+  saveHistory();
+  savePeople();
+  renderCurrentView();
+  if (personHistoryBackdrop && !personHistoryBackdrop.hidden && activeHistoryPersonId) {
+    const activePerson = people.find((entry) => entry.id === activeHistoryPersonId);
+    if (activePerson) {
+      renderPersonHistoryModal(activePerson);
+    }
+  }
+}
+
+function deleteHistoryEntry(entryId) {
+  const target = historyEntries.find((item) => item.id === entryId);
+  if (!target) return;
+
+  historyEntries = historyEntries.filter((item) => item.id !== entryId);
+  recalculatePersonState(target.personId, target.personName);
+  refreshAfterHistoryChange();
+}
+
 txForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!activeTx) return;
@@ -768,6 +888,20 @@ txForm?.addEventListener("submit", (event) => {
     return;
   }
 
+  const note = txNoteInput?.value.trim() || "";
+
+  if (activeTx.editEntryId) {
+    const entry = historyEntries.find((item) => item.id === activeTx.editEntryId);
+    if (!entry) return;
+    entry.amount = roundCurrency(amount);
+    entry.note = note;
+    recalculatePersonState(entry.personId, entry.personName);
+    activeTx = null;
+    txModal.close();
+    refreshAfterHistoryChange();
+    return;
+  }
+
   const person = people.find((entry) => entry.id === activeTx.personId);
   if (!person) return;
 
@@ -776,8 +910,6 @@ txForm?.addEventListener("submit", (event) => {
     activeTx.mode === "receive" ? current + amount : current - amount
   );
   person.settled = false;
-
-  const note = txNoteInput?.value.trim() || "";
 
   addHistoryEntry({
     personId: person.id,
@@ -791,8 +923,7 @@ txForm?.addEventListener("submit", (event) => {
   savePeople();
   activeTx = null;
   txModal.close();
-  syncDirectoryAndIds();
-renderCurrentView();
+  renderCurrentView();
 });
 
 function settlePerson(personId) {
@@ -809,8 +940,7 @@ function settlePerson(personId) {
   person.balance = null;
   person.settled = true;
   savePeople();
-  syncDirectoryAndIds();
-renderCurrentView();
+  renderCurrentView();
 }
 
 function removePerson(personId) {
@@ -871,6 +1001,16 @@ function createPersonCard(person) {
     openPersonHistoryModal(person.id, event.currentTarget)
   );
   nameEl.appendChild(nameBtn);
+
+  if (person.favorite) {
+    const starBadge = document.createElement("span");
+    starBadge.className = "person-favorite-badge";
+    starBadge.title = "Favorite";
+    starBadge.setAttribute("aria-label", "Favorite");
+    starBadge.innerHTML =
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.5L14.65 8.87L20.58 9.73L16.29 13.91L17.3 19.82L12 17.03L6.7 19.82L7.71 13.91L3.42 9.73L9.35 8.87L12 3.5Z"/></svg>';
+    nameEl.appendChild(starBadge);
+  }
 
   const statusEl = document.createElement("span");
   statusEl.className = "person-status";
@@ -1011,13 +1151,16 @@ function renderPeople() {
   const filtered = normalizedQuery
     ? people.filter((person) => person.name.toLowerCase().includes(normalizedQuery))
     : people;
+  const ordered = [...filtered].sort(
+    (a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))
+  );
 
   peopleGrid.innerHTML = "";
-  filtered.forEach((person) => {
+  ordered.forEach((person) => {
     peopleGrid.appendChild(createPersonCard(person));
   });
 
-  searchEmpty.hidden = filtered.length > 0;
+  searchEmpty.hidden = ordered.length > 0;
 }
 
 function formatTimestamp(ts) {
@@ -1118,7 +1261,39 @@ function createHistoryRow(entry, { showPersonName = true } = {}) {
     amountEl.classList.add("history-amount--settled");
   }
 
-  row.append(identity, amountEl);
+  const right = document.createElement("div");
+  right.className = "history-right";
+  right.appendChild(amountEl);
+
+  const rowActions = document.createElement("div");
+  rowActions.className = "history-row-actions";
+
+  if (entry.type === "receive" || entry.type === "give") {
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "history-action-btn history-action-btn--edit";
+    editBtn.setAttribute("aria-label", `Edit ${entry.personName} entry`);
+    editBtn.title = "Edit amount or note";
+    editBtn.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20H21M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L7 19L3 20L4 16L16.5 3.5Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    editBtn.addEventListener("click", (event) =>
+      openEditHistoryModal(entry.id, event.currentTarget)
+    );
+    rowActions.appendChild(editBtn);
+  }
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "history-action-btn history-action-btn--delete";
+  deleteBtn.setAttribute("aria-label", `Undo ${entry.personName} entry`);
+  deleteBtn.title = "Undo / remove entry";
+  deleteBtn.innerHTML =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  deleteBtn.addEventListener("click", () => deleteHistoryEntry(entry.id));
+  rowActions.appendChild(deleteBtn);
+
+  right.appendChild(rowActions);
+  row.append(identity, right);
   return row;
 }
 
@@ -1146,6 +1321,17 @@ function renderPersonHistoryModal(person) {
   personHistoryTitle.textContent = person.name;
   if (personHistorySubtitle) {
     personHistorySubtitle.textContent = formatPersonSummarySubtitle(person);
+  }
+
+  const isFavorite = Boolean(person.favorite);
+  if (personHistoryFavorite) {
+    personHistoryFavorite.classList.toggle("is-favorite", isFavorite);
+    personHistoryFavorite.setAttribute("aria-pressed", String(isFavorite));
+    const label = isFavorite
+      ? `Remove ${person.name} from favorites`
+      : `Mark ${person.name} as favorite`;
+    personHistoryFavorite.setAttribute("aria-label", label);
+    personHistoryFavorite.title = isFavorite ? "Remove from favorites" : "Mark as favorite";
   }
 
   const hasAvatar = Boolean(person.avatar);
@@ -1181,6 +1367,16 @@ function openPersonHistoryModal(personId, trigger) {
 
 personHistoryPhotoBtn?.addEventListener("click", () => {
   personHistoryAvatarInput?.click();
+});
+
+personHistoryFavorite?.addEventListener("click", () => {
+  const person = people.find((entry) => entry.id === activeHistoryPersonId);
+  if (!person) return;
+  person.favorite = !person.favorite;
+  savePeople();
+  upsertDirectoryPerson(person);
+  renderPersonHistoryModal(person);
+  renderPeople();
 });
 
 personHistoryAvatarInput?.addEventListener("change", async () => {
@@ -1268,8 +1464,7 @@ function setActiveView(view) {
     navHome?.setAttribute("aria-current", "page");
   }
 
-  syncDirectoryAndIds();
-renderCurrentView();
+  renderCurrentView();
 }
 
 navHome?.addEventListener("click", (event) => {
@@ -1295,8 +1490,7 @@ clearHistoryBtn?.addEventListener("click", () => {
 
 personSearchInput?.addEventListener("input", (event) => {
   searchQuery = event.target.value;
-  syncDirectoryAndIds();
-renderCurrentView();
+  renderCurrentView();
 });
 
 syncDirectoryAndIds();

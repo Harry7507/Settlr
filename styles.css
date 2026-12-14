@@ -273,6 +273,47 @@ textarea {
   color: var(--text-primary);
 }
 
+.modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.icon-favorite {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.icon-favorite:hover {
+  background-color: var(--bg-subtle);
+  color: #f59e0b;
+}
+
+.icon-favorite.is-favorite {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+}
+
+.icon-favorite.is-favorite svg path {
+  fill: currentColor;
+}
+
+.icon-favorite:active {
+  transform: scale(0.94);
+}
+
 .modal-body {
   padding: 20px 20px 16px;
 }
@@ -572,6 +613,7 @@ textarea {
 .menu-toggle:focus-visible,
 .theme-switch:focus-visible,
 .icon-close:focus-visible,
+.icon-favorite:focus-visible,
 .btn-add-people:focus-visible,
 .btn-primary:focus-visible,
 .btn-secondary:focus-visible,
@@ -580,7 +622,8 @@ textarea {
 .action-btn:focus-visible,
 .person-name-btn:focus-visible,
 .person-suggestion-item:focus-visible,
-.person-remove:focus-visible {
+.person-remove:focus-visible,
+.history-action-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1028,12 +1071,20 @@ textarea {
 
 .person-name {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.person-favorite-badge {
+  display: inline-flex;
+  align-items: center;
+  color: #f59e0b;
+  flex-shrink: 0;
 }
 
 .person-name-btn {
@@ -1244,6 +1295,45 @@ textarea {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.history-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.history-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.history-action-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.history-action-btn--edit:hover {
+  background-color: var(--bg-subtle);
+  color: var(--accent);
+}
+
+.history-action-btn--delete:hover {
+  background-color: var(--bg-subtle);
+  color: var(--brand-coral);
 }
 
 .history-type-title {
