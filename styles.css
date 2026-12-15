@@ -1304,6 +1304,12 @@ textarea {
   word-break: break-word;
 }
 
+.history-note--primary {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .history-amount {
   font-size: 1.25rem;
   font-weight: 800;
@@ -1372,14 +1378,6 @@ textarea {
   color: var(--text-primary);
 }
 
-.history-type-title--receive {
-  color: var(--brand-teal);
-}
-
-.history-type-title--give {
-  color: var(--brand-coral);
-}
-
 .person-history-header {
   display: flex;
   align-items: center;
@@ -1444,6 +1442,15 @@ textarea {
 
   .history-item {
     gap: 10px;
+  }
+
+  .history-item .person-identity {
+    gap: 10px;
+  }
+
+  .history-item .person-avatar {
+    width: 36px;
+    height: 36px;
   }
 
   .history-amount {

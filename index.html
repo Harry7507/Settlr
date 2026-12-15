@@ -2,10 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Settlr — Track Money to Receive &amp; Give</title>
+  <meta name="description" content="Track who owes you and whom you owe in one place." />
+  <meta name="theme-color" content="#f0f0f0" id="theme-color-meta" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Settlr" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
-  <link rel="apple-touch-icon" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -16,6 +23,8 @@
   <script>
     if (localStorage.getItem("settlr-theme") === "dark") {
       document.documentElement.setAttribute("data-theme", "dark");
+      var themeMeta = document.getElementById("theme-color-meta");
+      if (themeMeta) themeMeta.setAttribute("content", "#1e1e1e");
     }
   </script>
 </head>

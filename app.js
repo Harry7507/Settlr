@@ -574,6 +574,9 @@ function applyTheme(isDark) {
     localStorage.setItem(STORAGE_KEY_THEME, "light");
   }
 
+  document
+    .querySelector("#theme-color-meta")
+    ?.setAttribute("content", isDark ? "#1e1e1e" : "#f0f0f0");
   darkModeToggle?.setAttribute("aria-checked", String(isDark));
 }
 
@@ -1252,6 +1255,20 @@ function formatTimestamp(ts) {
   });
 }
 
+function findPersonForHistoryEntry(entry) {
+  const normalizedName = String(entry?.personName || "")
+    .trim()
+    .toLowerCase();
+  const matches = (person) =>
+    entry?.personId && person?.id
+      ? person.id === entry.personId
+      : String(person?.name || "")
+          .trim()
+          .toLowerCase() === normalizedName;
+
+  return people.find(matches) || directory.find(matches) || null;
+}
+
 function createHistoryRow(entry, { showPersonName = true } = {}) {
   const row = document.createElement("article");
   row.className = "history-item";
@@ -1259,30 +1276,38 @@ function createHistoryRow(entry, { showPersonName = true } = {}) {
   const identity = document.createElement("div");
   identity.className = "person-identity";
 
-  const accent = document.createElement("span");
-  accent.className = "person-accent";
-  accent.setAttribute("aria-hidden", "true");
-  if (entry.type === "receive") accent.classList.add("person-accent--receive");
-  else if (entry.type === "give") accent.classList.add("person-accent--give");
+  if (showPersonName) {
+    const avatarEl = document.createElement("div");
+    avatarEl.className = "person-avatar";
+    const personRecord = findPersonForHistoryEntry(entry);
+    renderAvatarContent(
+      avatarEl,
+      personRecord || { id: entry.personId, name: entry.personName }
+    );
+    identity.appendChild(avatarEl);
+  }
 
   const meta = document.createElement("div");
   meta.className = "person-meta";
 
-  const titleEl = document.createElement(showPersonName ? "h3" : "p");
   if (showPersonName) {
+    const titleEl = document.createElement("h3");
     titleEl.className = "person-name";
     titleEl.textContent = entry.personName;
-  } else {
+    meta.append(titleEl);
+  } else if (entry.type === "settled") {
+    const titleEl = document.createElement("p");
     titleEl.className = "history-type-title";
-    if (entry.type === "receive") {
-      titleEl.textContent = "+ Added";
-      titleEl.classList.add("history-type-title--receive");
-    } else if (entry.type === "give") {
-      titleEl.textContent = "− Subtracted";
-      titleEl.classList.add("history-type-title--give");
-    } else {
-      titleEl.textContent = "Settled";
-    }
+    titleEl.textContent = "Settled";
+    meta.append(titleEl);
+  }
+
+  const trimmedNote = typeof entry.note === "string" ? entry.note.trim() : "";
+  if (trimmedNote) {
+    const noteEl = document.createElement("p");
+    noteEl.className = showPersonName ? "history-note" : "history-note history-note--primary";
+    noteEl.textContent = trimmedNote;
+    meta.append(noteEl);
   }
 
   const statusEl = document.createElement("div");
@@ -1290,20 +1315,7 @@ function createHistoryRow(entry, { showPersonName = true } = {}) {
   const timeText = formatTimestamp(entry.timestamp);
   const metaParts = [];
 
-  if (entry.type === "receive") {
-    if (showPersonName) {
-      metaParts.push("+ Added");
-      statusEl.classList.add("person-status--receive");
-    }
-    if (timeText) metaParts.push(timeText);
-    if (typeof entry.balanceAfter === "number") {
-      metaParts.push(`Bal: ${formatMoney(entry.balanceAfter)}`);
-    }
-  } else if (entry.type === "give") {
-    if (showPersonName) {
-      metaParts.push("− Subtracted");
-      statusEl.classList.add("person-status--give");
-    }
+  if (entry.type === "receive" || entry.type === "give") {
     if (timeText) metaParts.push(timeText);
     if (typeof entry.balanceAfter === "number") {
       metaParts.push(`Bal: ${formatMoney(entry.balanceAfter)}`);
@@ -1323,18 +1335,8 @@ function createHistoryRow(entry, { showPersonName = true } = {}) {
     statusEl.appendChild(partEl);
   });
 
-  meta.append(titleEl);
-
-  const trimmedNote = typeof entry.note === "string" ? entry.note.trim() : "";
-  if (trimmedNote) {
-    const noteEl = document.createElement("p");
-    noteEl.className = "history-note";
-    noteEl.textContent = trimmedNote;
-    meta.append(noteEl);
-  }
-
   meta.append(statusEl);
-  identity.append(accent, meta);
+  identity.appendChild(meta);
 
   const amountEl = document.createElement("div");
   amountEl.className = "history-amount";
@@ -1595,3 +1597,9 @@ personSearchInput?.addEventListener("input", (event) => {
 
 syncDirectoryAndIds();
 renderCurrentView();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
