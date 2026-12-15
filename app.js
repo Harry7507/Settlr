@@ -3,6 +3,7 @@ const STORAGE_KEY_DIRECTORY = "settlr-directory";
 const STORAGE_KEY_HISTORY = "settlr-history";
 const STORAGE_KEY_THEME = "settlr-theme";
 
+const siteHeader = document.querySelector(".site-header");
 const brandLink = document.querySelector(".brand");
 const navHome = document.querySelector("#nav-home");
 const navHistory = document.querySelector("#nav-history");
@@ -16,6 +17,8 @@ const settingsBackdrop = document.querySelector("#settings-backdrop");
 const settingsClose = document.querySelector("#settings-close");
 const darkModeToggle = document.querySelector("#dark-mode-toggle");
 
+const searchToggle = document.querySelector("#search-toggle");
+const searchClose = document.querySelector("#search-close");
 const personSearchInput = document.querySelector("#person-search");
 const emptyState = document.querySelector("#empty-state");
 const peopleWorkspace = document.querySelector("#people-workspace");
@@ -406,8 +409,45 @@ function formatMoney(value, { signed = true } = {}) {
   return "₹0";
 }
 
+function setMobileSearchOpen(open) {
+  if (!siteHeader || !searchToggle) return;
+  siteHeader.classList.toggle("is-search-open", open);
+  searchToggle.setAttribute("aria-expanded", String(open));
+  if (open) {
+    setNavOpen(false);
+    personSearchInput?.focus();
+  }
+}
+
+function updateSearchToggleIndicator() {
+  searchToggle?.classList.toggle("has-query", searchQuery.trim().length > 0);
+}
+
+searchToggle?.addEventListener("click", () => {
+  const isOpen = siteHeader?.classList.contains("is-search-open");
+  setMobileSearchOpen(!isOpen);
+});
+
+searchClose?.addEventListener("click", () => {
+  if (personSearchInput && personSearchInput.value) {
+    personSearchInput.value = "";
+    searchQuery = "";
+    updateSearchToggleIndicator();
+    renderCurrentView();
+  }
+  setMobileSearchOpen(false);
+  searchToggle?.focus();
+});
+
+window.matchMedia("(min-width: 721px)").addEventListener("change", (event) => {
+  if (event.matches && siteHeader?.classList.contains("is-search-open")) {
+    setMobileSearchOpen(false);
+  }
+});
+
 function setNavOpen(open) {
   if (!primaryNav || !menuToggle) return;
+  if (open) setMobileSearchOpen(false);
   primaryNav.classList.toggle("is-open", open);
   navBackdrop?.classList.toggle("is-open", open);
   menuToggle.setAttribute("aria-expanded", String(open));
@@ -529,6 +569,9 @@ document.addEventListener("keydown", (event) => {
     modalRegistry.find((entry) => !entry.backdrop.hidden);
   if (topModal) {
     topModal.close();
+  } else if (siteHeader?.classList.contains("is-search-open")) {
+    setMobileSearchOpen(false);
+    searchToggle?.focus();
   } else if (primaryNav?.classList.contains("is-open")) {
     setNavOpen(false);
     menuToggle?.focus();
@@ -1206,34 +1249,43 @@ function createHistoryRow(entry, { showPersonName = true } = {}) {
     }
   }
 
-  const statusEl = document.createElement("span");
-  statusEl.className = "person-status";
+  const statusEl = document.createElement("div");
+  statusEl.className = "person-status history-meta-row";
   const timeText = formatTimestamp(entry.timestamp);
+  const metaParts = [];
+
   if (entry.type === "receive") {
-    const balText =
-      typeof entry.balanceAfter === "number"
-        ? ` · Bal: ${formatMoney(entry.balanceAfter)}`
-        : "";
-    statusEl.textContent = showPersonName
-      ? `+ Added · ${timeText}${balText}`
-      : `${timeText}${balText}`;
-    if (showPersonName) statusEl.classList.add("person-status--receive");
+    if (showPersonName) {
+      metaParts.push("+ Added");
+      statusEl.classList.add("person-status--receive");
+    }
+    if (timeText) metaParts.push(timeText);
+    if (typeof entry.balanceAfter === "number") {
+      metaParts.push(`Bal: ${formatMoney(entry.balanceAfter)}`);
+    }
   } else if (entry.type === "give") {
-    const balText =
-      typeof entry.balanceAfter === "number"
-        ? ` · Bal: ${formatMoney(entry.balanceAfter)}`
-        : "";
-    statusEl.textContent = showPersonName
-      ? `− Subtracted · ${timeText}${balText}`
-      : `${timeText}${balText}`;
-    if (showPersonName) statusEl.classList.add("person-status--give");
+    if (showPersonName) {
+      metaParts.push("− Subtracted");
+      statusEl.classList.add("person-status--give");
+    }
+    if (timeText) metaParts.push(timeText);
+    if (typeof entry.balanceAfter === "number") {
+      metaParts.push(`Bal: ${formatMoney(entry.balanceAfter)}`);
+    }
   } else {
-    const cleared =
-      typeof entry.amount === "number" ? `Cleared ${formatMoney(entry.amount)} · ` : "";
-    statusEl.textContent = showPersonName
-      ? `Settled${cleared ? ` · ${cleared.slice(0, -3)}` : ""} · ${timeText}`
-      : `${cleared}${timeText}`;
+    if (showPersonName) metaParts.push("Settled");
+    if (typeof entry.amount === "number") {
+      metaParts.push(`Cleared ${formatMoney(entry.amount)}`);
+    }
+    if (timeText) metaParts.push(timeText);
   }
+
+  metaParts.forEach((part) => {
+    const partEl = document.createElement("span");
+    partEl.className = "history-meta-part";
+    partEl.textContent = part;
+    statusEl.appendChild(partEl);
+  });
 
   meta.append(titleEl);
 
@@ -1490,6 +1542,7 @@ clearHistoryBtn?.addEventListener("click", () => {
 
 personSearchInput?.addEventListener("input", (event) => {
   searchQuery = event.target.value;
+  updateSearchToggleIndicator();
   renderCurrentView();
 });
 
