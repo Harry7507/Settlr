@@ -470,6 +470,68 @@
     </div>
   </div>
 
+  <div class="modal-backdrop modal-backdrop--sheet" id="row-action-backdrop" hidden>
+    <div
+      class="modal-dialog action-sheet-dialog"
+      id="row-action-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="row-action-title"
+    >
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="row-action-title">Entry options</h2>
+          <p class="modal-subtitle" id="row-action-subtitle"></p>
+        </div>
+        <button
+          type="button"
+          class="icon-close"
+          id="row-action-close"
+          aria-label="Close entry options"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <div class="action-sheet-list">
+        <button type="button" class="action-sheet-btn" id="row-action-edit">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 20H21M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L7 19L3 20L4 16L16.5 3.5Z"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>Edit amount or note</span>
+        </button>
+        <button
+          type="button"
+          class="action-sheet-btn action-sheet-btn--danger"
+          id="row-action-delete"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M3 6H21M8 6V4C8 3.45 8.45 3 9 3H15C15.55 3 16 3.45 16 4V6M19 6L18.1 19.1C18.04 20.17 17.15 21 16.08 21H7.92C6.85 21 5.96 20.17 5.9 19.1L5 6"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>Delete entry</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="settings-backdrop" hidden>
     <div
       class="modal-dialog"

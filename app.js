@@ -79,6 +79,13 @@ const confirmMessage = document.querySelector("#confirm-message");
 const confirmCancel = document.querySelector("#confirm-cancel");
 const confirmAccept = document.querySelector("#confirm-accept");
 
+const rowActionBackdrop = document.querySelector("#row-action-backdrop");
+const rowActionClose = document.querySelector("#row-action-close");
+const rowActionTitle = document.querySelector("#row-action-title");
+const rowActionSubtitle = document.querySelector("#row-action-subtitle");
+const rowActionEdit = document.querySelector("#row-action-edit");
+const rowActionDelete = document.querySelector("#row-action-delete");
+
 let people = loadPeople();
 let directory = loadDirectory();
 let historyEntries = loadHistory();
@@ -89,6 +96,9 @@ let pendingAvatarDataUrl = null;
 let pendingAvatarColorIndex = 0;
 let activeHistoryPersonId = null;
 let pendingConfirmAction = null;
+let activeRowActionEntry = null;
+let activeRowActionTrigger = null;
+let activeSwipeState = null;
 const modalRegistry = [];
 const openModalStack = [];
 
@@ -529,6 +539,61 @@ const confirmModal = registerModal({
   backdrop: confirmBackdrop,
   closeButtons: [confirmClose, confirmCancel],
   focusOnOpen: () => confirmCancel,
+});
+
+const rowActionModal = registerModal({
+  backdrop: rowActionBackdrop,
+  closeButtons: [rowActionClose],
+  focusOnOpen: () =>
+    rowActionEdit && !rowActionEdit.hidden ? rowActionEdit : rowActionDelete,
+});
+
+function closeActiveSwipe() {
+  activeSwipeState?.setOpen(false);
+}
+
+function openRowActionSheet(entry, trigger) {
+  if (!rowActionBackdrop) return;
+  closeActiveSwipe();
+  activeRowActionEntry = entry;
+  activeRowActionTrigger = trigger || null;
+
+  const noteText = typeof entry.note === "string" ? entry.note.trim() : "";
+  if (rowActionTitle) {
+    rowActionTitle.textContent = noteText
+      ? `${entry.personName} · ${noteText}`
+      : entry.personName;
+  }
+
+  if (rowActionSubtitle) {
+    const timeText = formatTimestamp(entry.timestamp);
+    let amountText = "Settled";
+    if (entry.type === "receive") amountText = formatMoney(entry.amount);
+    else if (entry.type === "give") amountText = formatMoney(-entry.amount);
+    rowActionSubtitle.textContent = timeText ? `${amountText} · ${timeText}` : amountText;
+  }
+
+  if (rowActionEdit) {
+    rowActionEdit.hidden = entry.type !== "receive" && entry.type !== "give";
+  }
+
+  rowActionModal.open(trigger);
+}
+
+rowActionEdit?.addEventListener("click", () => {
+  const entry = activeRowActionEntry;
+  const trigger = activeRowActionTrigger;
+  activeRowActionEntry = null;
+  rowActionModal.close();
+  if (entry) openEditHistoryModal(entry.id, trigger);
+});
+
+rowActionDelete?.addEventListener("click", () => {
+  const entry = activeRowActionEntry;
+  const trigger = activeRowActionTrigger;
+  activeRowActionEntry = null;
+  rowActionModal.close();
+  if (entry) requestDeleteHistoryEntry(entry.id, trigger);
 });
 
 function openConfirmModal({ title, message, confirmLabel = "Confirm", onConfirm, trigger }) {
@@ -1269,9 +1334,153 @@ function findPersonForHistoryEntry(entry) {
   return people.find(matches) || directory.find(matches) || null;
 }
 
+function attachRowSwipe(row, contentEl, swipeActionsEl, maxReveal) {
+  const buttons = Array.from(swipeActionsEl.querySelectorAll("button"));
+  const state = {
+    isOpen: false,
+    setOpen(open) {
+      state.isOpen = open;
+      row.classList.toggle("is-open", open);
+      row.classList.remove("is-swiping");
+      contentEl.style.transform = open ? `translateX(-${maxReveal}px)` : "";
+      swipeActionsEl.setAttribute("aria-hidden", String(!open));
+      buttons.forEach((btn) => {
+        btn.tabIndex = open ? 0 : -1;
+      });
+      if (open) {
+        activeSwipeState = state;
+      } else if (activeSwipeState === state) {
+        activeSwipeState = null;
+      }
+    },
+  };
+
+  let startX = 0;
+  let startY = 0;
+  let baseOffset = 0;
+  let currentX = 0;
+  let tracking = false;
+  let horizontalLocked = false;
+  let suppressNextClick = false;
+
+  contentEl.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.target.closest("button")) return;
+
+    if (activeSwipeState && activeSwipeState !== state) {
+      closeActiveSwipe();
+    }
+
+    startX = event.clientX;
+    startY = event.clientY;
+    baseOffset = state.isOpen ? -maxReveal : 0;
+    currentX = baseOffset;
+    tracking = true;
+    horizontalLocked = false;
+  });
+
+  contentEl.addEventListener("pointermove", (event) => {
+    if (!tracking) return;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+
+    if (!horizontalLocked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        tracking = false;
+        return;
+      }
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+        horizontalLocked = true;
+        row.classList.add("is-dragging", "is-swiping");
+        try {
+          contentEl.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore if pointer capture is unavailable
+        }
+      }
+    }
+
+    if (!horizontalLocked) return;
+    currentX = Math.max(-maxReveal, Math.min(0, baseOffset + dx));
+    contentEl.style.transform = `translateX(${currentX}px)`;
+  });
+
+  const endSwipe = (event) => {
+    if (!tracking) return;
+    tracking = false;
+    if (!horizontalLocked) return;
+
+    row.classList.remove("is-dragging");
+    try {
+      contentEl.releasePointerCapture(event.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+
+    const dx = event.clientX - startX;
+    const shouldOpen = state.isOpen
+      ? currentX < -maxReveal * 0.65
+      : currentX < -maxReveal * 0.42 || dx < -35;
+    suppressNextClick = true;
+    window.setTimeout(() => {
+      suppressNextClick = false;
+    }, 100);
+    state.setOpen(shouldOpen);
+  };
+
+  contentEl.addEventListener("pointerup", endSwipe);
+  contentEl.addEventListener("pointercancel", endSwipe);
+
+  contentEl.addEventListener("click", (event) => {
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
+    if (state.isOpen && !event.target.closest("button")) {
+      state.setOpen(false);
+    }
+  });
+
+  state.setOpen(false);
+}
+
 function createHistoryRow(entry, { showPersonName = true } = {}) {
   const row = document.createElement("article");
   row.className = "history-item";
+
+  const swipeActions = document.createElement("div");
+  swipeActions.className = "history-swipe-actions";
+  swipeActions.setAttribute("aria-hidden", "true");
+
+  const canEdit = entry.type === "receive" || entry.type === "give";
+  if (canEdit) {
+    const swipeEditBtn = document.createElement("button");
+    swipeEditBtn.type = "button";
+    swipeEditBtn.className = "swipe-action-btn swipe-action-btn--edit";
+    swipeEditBtn.tabIndex = -1;
+    swipeEditBtn.innerHTML =
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20H21M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L7 19L3 20L4 16L16.5 3.5Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Edit</span>';
+    swipeEditBtn.addEventListener("click", (event) => {
+      closeActiveSwipe();
+      openEditHistoryModal(entry.id, event.currentTarget);
+    });
+    swipeActions.appendChild(swipeEditBtn);
+  }
+
+  const swipeDeleteBtn = document.createElement("button");
+  swipeDeleteBtn.type = "button";
+  swipeDeleteBtn.className = "swipe-action-btn swipe-action-btn--delete";
+  swipeDeleteBtn.tabIndex = -1;
+  swipeDeleteBtn.innerHTML =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6H21M8 6V4C8 3.45 8.45 3 9 3H15C15.55 3 16 3.45 16 4V6M19 6L18.1 19.1C18.04 20.17 17.15 21 16.08 21H7.92C6.85 21 5.96 20.17 5.9 19.1L5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Delete</span>';
+  swipeDeleteBtn.addEventListener("click", (event) => {
+    closeActiveSwipe();
+    requestDeleteHistoryEntry(entry.id, event.currentTarget);
+  });
+  swipeActions.appendChild(swipeDeleteBtn);
+
+  const rowContent = document.createElement("div");
+  rowContent.className = "history-row-content";
 
   const identity = document.createElement("div");
   identity.className = "person-identity";
@@ -1355,37 +1564,24 @@ function createHistoryRow(entry, { showPersonName = true } = {}) {
   right.className = "history-right";
   right.appendChild(amountEl);
 
-  const rowActions = document.createElement("div");
-  rowActions.className = "history-row-actions";
-
-  if (entry.type === "receive" || entry.type === "give") {
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "history-action-btn history-action-btn--edit";
-    editBtn.setAttribute("aria-label", `Edit ${entry.personName} entry`);
-    editBtn.title = "Edit amount or note";
-    editBtn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20H21M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L7 19L3 20L4 16L16.5 3.5Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    editBtn.addEventListener("click", (event) =>
-      openEditHistoryModal(entry.id, event.currentTarget)
-    );
-    rowActions.appendChild(editBtn);
-  }
-
-  const deleteBtn = document.createElement("button");
-  deleteBtn.type = "button";
-  deleteBtn.className = "history-action-btn history-action-btn--delete";
-  deleteBtn.setAttribute("aria-label", `Undo ${entry.personName} entry`);
-  deleteBtn.title = "Undo / remove entry";
-  deleteBtn.innerHTML =
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  deleteBtn.addEventListener("click", (event) =>
-    requestDeleteHistoryEntry(entry.id, event.currentTarget)
+  const moreBtn = document.createElement("button");
+  moreBtn.type = "button";
+  moreBtn.className = "history-more-btn";
+  moreBtn.setAttribute("aria-label", `Options for ${entry.personName} entry`);
+  moreBtn.title = "More options";
+  moreBtn.innerHTML =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>';
+  moreBtn.addEventListener("click", (event) =>
+    openRowActionSheet(entry, event.currentTarget)
   );
-  rowActions.appendChild(deleteBtn);
+  right.appendChild(moreBtn);
 
-  right.appendChild(rowActions);
-  row.append(identity, right);
+  rowContent.append(identity, right);
+  row.append(swipeActions, rowContent);
+
+  const maxReveal = canEdit ? 144 : 72;
+  attachRowSwipe(row, rowContent, swipeActions, maxReveal);
+
   return row;
 }
 

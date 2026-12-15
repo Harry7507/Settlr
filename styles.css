@@ -639,7 +639,9 @@ textarea {
 .person-name-btn:focus-visible,
 .person-suggestion-item:focus-visible,
 .person-remove:focus-visible,
-.history-action-btn:focus-visible {
+.history-more-btn:focus-visible,
+.swipe-action-btn:focus-visible,
+.action-sheet-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1280,20 +1282,88 @@ textarea {
 .history-list {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 0;
 }
 
 .history-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 2px 0 18px;
+  position: relative;
+  overflow: hidden;
   border-bottom: 1px solid var(--border);
+  --row-bg: var(--bg-page);
+}
+
+.person-history-body .history-item {
+  --row-bg: var(--bg-surface);
 }
 
 .history-item:last-child {
   border-bottom: none;
+}
+
+.history-row-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  background-color: var(--row-bg);
+  touch-action: pan-y;
+  user-select: none;
+  will-change: transform;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.history-item.is-dragging .history-row-content {
+  transition: none;
+}
+
+.history-swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  display: flex;
+  align-items: stretch;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.history-item.is-swiping .history-swipe-actions,
+.history-item.is-open .history-swipe-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.swipe-action-btn {
+  width: 72px;
+  padding: 0 8px;
+  border: none;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ffffff;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.swipe-action-btn:hover {
+  filter: brightness(1.08);
+}
+
+.swipe-action-btn--edit {
+  background-color: var(--accent);
+}
+
+.swipe-action-btn--delete {
+  background-color: var(--brand-coral);
 }
 
 .history-note {
@@ -1335,19 +1405,15 @@ textarea {
 .history-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
-.history-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.history-action-btn {
-  width: 28px;
-  height: 28px;
+.history-more-btn {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -1361,14 +1427,50 @@ textarea {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.history-action-btn--edit:hover {
+.history-more-btn:hover {
   background-color: var(--bg-subtle);
-  color: var(--accent);
+  color: var(--text-primary);
 }
 
-.history-action-btn--delete:hover {
+.action-sheet-dialog {
+  max-width: 360px;
+}
+
+.action-sheet-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  gap: 4px;
+}
+
+.action-sheet-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.action-sheet-btn:hover {
   background-color: var(--bg-subtle);
+}
+
+.action-sheet-btn--danger {
   color: var(--brand-coral);
+}
+
+.action-sheet-btn--danger:hover {
+  background-color: var(--coral-soft);
 }
 
 .history-type-title {
@@ -1399,11 +1501,11 @@ textarea {
 }
 
 .person-history-body .history-list {
-  gap: 16px;
+  gap: 0;
 }
 
-.person-history-body .history-item {
-  padding: 2px 0 14px;
+.person-history-body .history-row-content {
+  padding: 10px 0;
 }
 
 .person-history-empty {
@@ -1430,17 +1532,30 @@ textarea {
     padding: 14px;
   }
 
+  .modal-backdrop--sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .action-sheet-dialog {
+    max-width: 100%;
+    border-radius: 18px 18px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 10px);
+  }
+
   .main-inner {
     padding: 18px 18px 56px;
   }
 
-  .person-remove,
-  .history-action-btn {
+  .person-remove {
     width: 32px;
     height: 32px;
   }
 
-  .history-item {
+  .history-row-content {
     gap: 10px;
   }
 
@@ -1458,7 +1573,7 @@ textarea {
   }
 
   .history-right {
-    gap: 4px;
+    gap: 2px;
   }
 
   .home-summary {
