@@ -3,7 +3,6 @@ const STORAGE_KEY_DIRECTORY = "settlr-directory";
 const STORAGE_KEY_HISTORY = "settlr-history";
 const STORAGE_KEY_THEME = "settlr-theme";
 
-const siteHeader = document.querySelector(".site-header");
 const brandLink = document.querySelector(".brand");
 const navHome = document.querySelector("#nav-home");
 const navHistory = document.querySelector("#nav-history");
@@ -17,8 +16,6 @@ const settingsBackdrop = document.querySelector("#settings-backdrop");
 const settingsClose = document.querySelector("#settings-close");
 const darkModeToggle = document.querySelector("#dark-mode-toggle");
 
-const searchToggle = document.querySelector("#search-toggle");
-const searchClose = document.querySelector("#search-close");
 const personSearchInput = document.querySelector("#person-search");
 const emptyState = document.querySelector("#empty-state");
 const peopleWorkspace = document.querySelector("#people-workspace");
@@ -75,6 +72,13 @@ const txAmountError = document.querySelector("#tx-amount-error");
 const txNoteInput = document.querySelector("#tx-note-input");
 const txSubmitBtn = document.querySelector("#tx-submit-btn");
 
+const confirmBackdrop = document.querySelector("#confirm-backdrop");
+const confirmClose = document.querySelector("#confirm-close");
+const confirmTitle = document.querySelector("#confirm-title");
+const confirmMessage = document.querySelector("#confirm-message");
+const confirmCancel = document.querySelector("#confirm-cancel");
+const confirmAccept = document.querySelector("#confirm-accept");
+
 let people = loadPeople();
 let directory = loadDirectory();
 let historyEntries = loadHistory();
@@ -84,6 +88,7 @@ let activeTx = null;
 let pendingAvatarDataUrl = null;
 let pendingAvatarColorIndex = 0;
 let activeHistoryPersonId = null;
+let pendingConfirmAction = null;
 const modalRegistry = [];
 const openModalStack = [];
 
@@ -409,45 +414,8 @@ function formatMoney(value, { signed = true } = {}) {
   return "₹0";
 }
 
-function setMobileSearchOpen(open) {
-  if (!siteHeader || !searchToggle) return;
-  siteHeader.classList.toggle("is-search-open", open);
-  searchToggle.setAttribute("aria-expanded", String(open));
-  if (open) {
-    setNavOpen(false);
-    personSearchInput?.focus();
-  }
-}
-
-function updateSearchToggleIndicator() {
-  searchToggle?.classList.toggle("has-query", searchQuery.trim().length > 0);
-}
-
-searchToggle?.addEventListener("click", () => {
-  const isOpen = siteHeader?.classList.contains("is-search-open");
-  setMobileSearchOpen(!isOpen);
-});
-
-searchClose?.addEventListener("click", () => {
-  if (personSearchInput && personSearchInput.value) {
-    personSearchInput.value = "";
-    searchQuery = "";
-    updateSearchToggleIndicator();
-    renderCurrentView();
-  }
-  setMobileSearchOpen(false);
-  searchToggle?.focus();
-});
-
-window.matchMedia("(min-width: 721px)").addEventListener("change", (event) => {
-  if (event.matches && siteHeader?.classList.contains("is-search-open")) {
-    setMobileSearchOpen(false);
-  }
-});
-
 function setNavOpen(open) {
   if (!primaryNav || !menuToggle) return;
-  if (open) setMobileSearchOpen(false);
   primaryNav.classList.toggle("is-open", open);
   navBackdrop?.classList.toggle("is-open", open);
   menuToggle.setAttribute("aria-expanded", String(open));
@@ -557,6 +525,28 @@ const personHistoryModal = registerModal({
   focusOnOpen: () => personHistoryClose,
 });
 
+const confirmModal = registerModal({
+  backdrop: confirmBackdrop,
+  closeButtons: [confirmClose, confirmCancel],
+  focusOnOpen: () => confirmCancel,
+});
+
+function openConfirmModal({ title, message, confirmLabel = "Confirm", onConfirm, trigger }) {
+  if (!confirmBackdrop) return;
+  if (confirmTitle) confirmTitle.textContent = title;
+  if (confirmMessage) confirmMessage.textContent = message;
+  if (confirmAccept) confirmAccept.textContent = confirmLabel;
+  pendingConfirmAction = onConfirm;
+  confirmModal.open(trigger);
+}
+
+confirmAccept?.addEventListener("click", () => {
+  const action = pendingConfirmAction;
+  pendingConfirmAction = null;
+  confirmModal.close();
+  action?.();
+});
+
 settingsTrigger?.addEventListener("click", () => {
   settingsModal.open(settingsTrigger);
 });
@@ -569,9 +559,6 @@ document.addEventListener("keydown", (event) => {
     modalRegistry.find((entry) => !entry.backdrop.hidden);
   if (topModal) {
     topModal.close();
-  } else if (siteHeader?.classList.contains("is-search-open")) {
-    setMobileSearchOpen(false);
-    searchToggle?.focus();
   } else if (primaryNav?.classList.contains("is-open")) {
     setNavOpen(false);
     menuToggle?.focus();
@@ -917,6 +904,31 @@ function deleteHistoryEntry(entryId) {
   refreshAfterHistoryChange();
 }
 
+function requestDeleteHistoryEntry(entryId, trigger) {
+  const entry = historyEntries.find((item) => item.id === entryId);
+  if (!entry) return;
+
+  const noteSuffix =
+    typeof entry.note === "string" && entry.note.trim() ? ` ("${entry.note.trim()}")` : "";
+  let summary;
+  if (entry.type === "receive") {
+    summary = `${entry.personName}'s ${formatMoney(entry.amount)} entry${noteSuffix}`;
+  } else if (entry.type === "give") {
+    summary = `${entry.personName}'s ${formatMoney(-entry.amount)} entry${noteSuffix}`;
+  } else {
+    const cleared = typeof entry.amount === "number" ? ` (${formatMoney(entry.amount)})` : "";
+    summary = `${entry.personName}'s Settled entry${cleared}`;
+  }
+
+  openConfirmModal({
+    title: "Delete history entry?",
+    message: `Are you sure you want to delete ${summary}? Their balance will be recalculated.`,
+    confirmLabel: "Delete",
+    onConfirm: () => deleteHistoryEntry(entryId),
+    trigger,
+  });
+}
+
 txForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!activeTx) return;
@@ -990,6 +1002,28 @@ function removePerson(personId) {
   people = people.filter((entry) => entry.id !== personId);
   savePeople();
   renderPeople();
+}
+
+function requestRemovePerson(personId, trigger) {
+  const person = people.find((entry) => entry.id === personId);
+  if (!person) return;
+
+  if (typeof person.balance === "number") {
+    const balanceNote =
+      person.balance === 0
+        ? `${person.name} has active unsettled entries (net ₹0)`
+        : `${person.name} has an active balance of ${formatMoney(person.balance)}`;
+    openConfirmModal({
+      title: `Remove ${person.name}?`,
+      message: `${balanceNote}. Are you sure you want to remove them from Home? Their transaction history will still be saved.`,
+      confirmLabel: "Remove",
+      onConfirm: () => removePerson(personId),
+      trigger,
+    });
+    return;
+  }
+
+  removePerson(personId);
 }
 
 function createActionButton({ label, iconSvg, modifierClass, title, ariaLabel, onClick }) {
@@ -1095,7 +1129,9 @@ function createPersonCard(person) {
   removeBtn.title = `Remove ${person.name}`;
   removeBtn.innerHTML =
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  removeBtn.addEventListener("click", () => removePerson(person.id));
+  removeBtn.addEventListener("click", (event) =>
+    requestRemovePerson(person.id, event.currentTarget)
+  );
 
   const right = document.createElement("div");
   right.className = "person-right";
@@ -1341,7 +1377,9 @@ function createHistoryRow(entry, { showPersonName = true } = {}) {
   deleteBtn.title = "Undo / remove entry";
   deleteBtn.innerHTML =
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  deleteBtn.addEventListener("click", () => deleteHistoryEntry(entry.id));
+  deleteBtn.addEventListener("click", (event) =>
+    requestDeleteHistoryEntry(entry.id, event.currentTarget)
+  );
   rowActions.appendChild(deleteBtn);
 
   right.appendChild(rowActions);
@@ -1534,15 +1572,24 @@ brandLink?.addEventListener("click", (event) => {
   setActiveView("home");
 });
 
-clearHistoryBtn?.addEventListener("click", () => {
-  historyEntries = [];
-  saveHistory();
-  renderHistory();
+clearHistoryBtn?.addEventListener("click", (event) => {
+  if (historyEntries.length === 0) return;
+  const count = historyEntries.length;
+  openConfirmModal({
+    title: "Clear all history?",
+    message: `This will permanently delete all ${count} transaction ${count === 1 ? "entry" : "entries"} from History. Current Home balances will stay unchanged.`,
+    confirmLabel: "Clear History",
+    onConfirm: () => {
+      historyEntries = [];
+      saveHistory();
+      renderHistory();
+    },
+    trigger: event.currentTarget,
+  });
 });
 
 personSearchInput?.addEventListener("input", (event) => {
   searchQuery = event.target.value;
-  updateSearchToggleIndicator();
   renderCurrentView();
 });
 
