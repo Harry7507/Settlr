@@ -166,6 +166,20 @@ function getNextAvatarColorIndex() {
   return start;
 }
 
+function getPersonInitials(name) {
+  const words = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "";
+  if (words.length === 1) {
+    return (Array.from(words[0])[0] || "").toUpperCase();
+  }
+  const first = Array.from(words[0])[0] || "";
+  const last = Array.from(words[words.length - 1])[0] || "";
+  return `${first}${last}`.toUpperCase();
+}
+
 function renderAvatarContent(container, person) {
   if (!container) return;
   container.innerHTML = "";
@@ -185,6 +199,17 @@ function renderAvatarContent(container, person) {
   const palette = AVATAR_PALETTE[getAvatarColorIndex(person)];
   container.style.setProperty("--avatar-fg", palette.fg);
   container.style.setProperty("--avatar-bg", palette.bg);
+
+  const initials = getPersonInitials(person?.name);
+  if (initials) {
+    const initialsEl = document.createElement("span");
+    initialsEl.className = "person-avatar-initials";
+    initialsEl.setAttribute("aria-hidden", "true");
+    initialsEl.textContent = initials;
+    container.appendChild(initialsEl);
+    return;
+  }
+
   container.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" class="person-avatar-placeholder" aria-hidden="true">' +
     '<circle cx="12" cy="7.8" r="3.6" stroke="currentColor" stroke-width="1.9" />' +
@@ -657,6 +682,7 @@ if (darkModeToggle) {
 
 function updateAddPersonAvatarUI() {
   renderAvatarContent(addPersonAvatarPreview, {
+    name: personNameInput?.value || "",
     avatar: pendingAvatarDataUrl,
     avatarColorIndex: pendingAvatarColorIndex,
   });
@@ -763,6 +789,9 @@ function renderPersonSuggestions() {
 }
 
 personNameInput?.addEventListener("input", () => {
+  if (!pendingAvatarDataUrl) {
+    updateAddPersonAvatarUI();
+  }
   renderPersonSuggestions();
 });
 

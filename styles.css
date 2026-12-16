@@ -921,6 +921,10 @@ textarea {
   border-radius: 50%;
   background-color: var(--avatar-bg, var(--bg-subtle));
   color: var(--avatar-fg, var(--text-muted));
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  user-select: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -931,11 +935,18 @@ textarea {
 .person-avatar--md {
   width: 46px;
   height: 46px;
+  font-size: 1.05rem;
 }
 
 .person-avatar--lg {
   width: 56px;
   height: 56px;
+  font-size: 1.25rem;
+}
+
+.person-avatar-initials {
+  line-height: 1;
+  display: block;
 }
 
 .person-avatar-img {
@@ -1566,6 +1577,7 @@ textarea {
   .history-item .person-avatar {
     width: 36px;
     height: 36px;
+    font-size: 0.85rem;
   }
 
   .history-amount {
