@@ -264,13 +264,13 @@ function loadPeople() {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item) =>
-        item &&
-        typeof item.id === "string" &&
-        typeof item.name === "string" &&
-        (item.balance === null || typeof item.balance === "number")
-    );
+    return parsed
+      .filter((item) => item && typeof item.id === "string" && typeof item.name === "string")
+      .map((item) => ({
+        ...item,
+        balance: typeof item.balance === "number" ? item.balance : null,
+        settled: Boolean(item.settled),
+      }));
   } catch {
     return [];
   }
@@ -381,6 +381,26 @@ function syncDirectoryAndIds() {
 
     if (entry.personId !== dirPerson.id) {
       entry.personId = dirPerson.id;
+      historyChanged = true;
+    }
+  });
+
+  people.forEach((person) => {
+    if (
+      typeof person.balance === "number" &&
+      person.balance !== 0 &&
+      getPersonHistoryEntries(person).length === 0
+    ) {
+      historyEntries.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        personId: person.id,
+        personName: person.name,
+        type: person.balance > 0 ? "receive" : "give",
+        amount: roundCurrency(Math.abs(person.balance)),
+        balanceAfter: roundCurrency(person.balance),
+        note: "",
+        timestamp: Date.now(),
+      });
       historyChanged = true;
     }
   });
@@ -719,13 +739,12 @@ function restorePersonFromDirectory(dirPerson, overrideAvatar = null) {
 
   const finalAvatar = overrideAvatar || dirPerson.avatar || null;
   const colorIndex = getAvatarColorIndex(dirPerson);
-  const lastEntry = getPersonHistoryEntries(dirPerson)[0];
 
   const restored = {
     id: dirPerson.id,
     name: dirPerson.name,
     balance: null,
-    settled: lastEntry?.type === "settled",
+    settled: false,
     avatar: finalAvatar,
     avatarColorIndex: colorIndex,
     favorite: Boolean(dirPerson.favorite),
@@ -736,6 +755,7 @@ function restorePersonFromDirectory(dirPerson, overrideAvatar = null) {
   }
 
   people.unshift(restored);
+  recalculatePersonState(restored.id, restored.name);
   savePeople();
   addPersonModal.close();
   renderPeople();
@@ -980,6 +1000,23 @@ function recalculatePersonState(personId, personName = "") {
   }
 }
 
+function syncAllPeopleFromHistory() {
+  const seen = new Set();
+  people.forEach((person) => {
+    seen.add(person.id);
+    recalculatePersonState(person.id, person.name);
+  });
+  historyEntries.forEach((entry) => {
+    const key = entry.personId || entry.personName.trim().toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      recalculatePersonState(entry.personId, entry.personName);
+    }
+  });
+  saveHistory();
+  savePeople();
+}
+
 function refreshAfterHistoryChange() {
   saveHistory();
   savePeople();
@@ -1057,25 +1094,18 @@ txForm?.addEventListener("submit", (event) => {
   const person = people.find((entry) => entry.id === activeTx.personId);
   if (!person) return;
 
-  const current = person.balance ?? 0;
-  person.balance = roundCurrency(
-    activeTx.mode === "receive" ? current + amount : current - amount
-  );
-  person.settled = false;
-
   addHistoryEntry({
     personId: person.id,
     personName: person.name,
     type: activeTx.mode,
     amount: roundCurrency(amount),
-    balanceAfter: person.balance,
     note,
   });
 
-  savePeople();
+  recalculatePersonState(person.id, person.name);
   activeTx = null;
   txModal.close();
-  renderCurrentView();
+  refreshAfterHistoryChange();
 });
 
 function settlePerson(personId) {
@@ -1086,13 +1116,11 @@ function settlePerson(personId) {
     personId: person.id,
     personName: person.name,
     type: "settled",
-    amount: person.balance,
+    amount: null,
   });
 
-  person.balance = null;
-  person.settled = true;
-  savePeople();
-  renderCurrentView();
+  recalculatePersonState(person.id, person.name);
+  refreshAfterHistoryChange();
 }
 
 function removePerson(personId) {
@@ -1804,12 +1832,12 @@ clearHistoryBtn?.addEventListener("click", (event) => {
   const count = historyEntries.length;
   openConfirmModal({
     title: "Clear all history?",
-    message: `This will permanently delete all ${count} transaction ${count === 1 ? "entry" : "entries"} from History. Current Home balances will stay unchanged.`,
+    message: `This will permanently delete all ${count} transaction ${count === 1 ? "entry" : "entries"} from History and reset all current Home balances.`,
     confirmLabel: "Clear History",
     onConfirm: () => {
       historyEntries = [];
-      saveHistory();
-      renderHistory();
+      syncAllPeopleFromHistory();
+      refreshAfterHistoryChange();
     },
     trigger: event.currentTarget,
   });
@@ -1821,6 +1849,7 @@ personSearchInput?.addEventListener("input", (event) => {
 });
 
 syncDirectoryAndIds();
+syncAllPeopleFromHistory();
 renderCurrentView();
 
 if ("serviceWorker" in navigator) {

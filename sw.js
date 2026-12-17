@@ -1,4 +1,4 @@
-const APP_CACHE = "settlr-app-v1";
+const APP_CACHE = "settlr-app-v2";
 const FONT_CACHE = "settlr-fonts-v1";
 const ALLOWED_CACHES = [APP_CACHE, FONT_CACHE];
 
@@ -35,7 +35,7 @@ self.addEventListener("activate", (event) => {
 async function networkFirstAppShell(request) {
   const cache = await caches.open(APP_CACHE);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: "no-cache" });
     if (response && response.ok) {
       cache.put(request, response.clone());
     }
