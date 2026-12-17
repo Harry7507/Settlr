@@ -1,4 +1,4 @@
-const APP_CACHE = "settlr-app-v2";
+const APP_CACHE = "settlr-app-v3";
 const FONT_CACHE = "settlr-fonts-v1";
 const ALLOWED_CACHES = [APP_CACHE, FONT_CACHE];
 
@@ -7,6 +7,7 @@ const APP_SHELL = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./firebase-service.js",
   "./manifest.webmanifest",
   "./assets/favicon.png",
   "./assets/icon-180.png",
