@@ -1,0 +1,516 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  deleteUser,
+  onAuthStateChanged,
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  writeBatch,
+  onSnapshot,
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAjuwKUJf_vml4txWAEGy3SVTSnHQg1kOI",
+  authDomain: "settlr-26c82.firebaseapp.com",
+  projectId: "settlr-26c82",
+  storageBucket: "settlr-26c82.firebasestorage.app",
+  messagingSenderId: "556594758392",
+  appId: "1:556594758392:web:bd0aa1fc8f34712c49710d",
+  measurementId: "G-N72BCDM0PR",
+};
+
+const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app, "settlr-db");
+
+export function normalizeUsername(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase();
+}
+
+export function isValidUsername(username) {
+  return /^[a-z0-9_.]{3,24}$/.test(username);
+}
+
+export function normalizePhone(raw) {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/[\s\-().]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("+")) {
+    const digits = cleaned.slice(1).replace(/\D/g, "");
+    return digits ? `+${digits}` : "";
+  }
+  const digits = cleaned.replace(/\D/g, "");
+  if (digits.length === 10) {
+    return `+91${digits}`;
+  }
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return `+91${digits.slice(1)}`;
+  }
+  if (digits.length >= 7 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+  return "";
+}
+
+export function isValidPhone(phone) {
+  return /^[+0-9]{7,20}$/.test(phone);
+}
+
+export function makeLinkId(uidA, uidB) {
+  return uidA < uidB ? `${uidA}_${uidB}` : `${uidB}_${uidA}`;
+}
+
+export function getSortedPair(uidA, uidB) {
+  return uidA < uidB ? [uidA, uidB] : [uidB, uidA];
+}
+
+export function watchAuth(callback) {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function checkPhoneAvailable(rawPhone) {
+  const phone = normalizePhone(rawPhone);
+  if (!isValidPhone(phone)) return { valid: false, available: false, phone };
+  const snap = await getDoc(doc(db, "phones", phone));
+  return { valid: true, available: !snap.exists(), phone };
+}
+
+export async function checkUsernameAvailable(rawUsername) {
+  const username = normalizeUsername(rawUsername);
+  if (!isValidUsername(username)) return { valid: false, available: false, username };
+  const snap = await getDoc(doc(db, "usernames", username));
+  return { valid: true, available: !snap.exists(), username };
+}
+
+export async function lookupUserByIdentifier(rawIdentifier) {
+  const trimmed = String(rawIdentifier || "").trim();
+  if (!trimmed) return null;
+
+  const maybePhone = normalizePhone(trimmed);
+  if (isValidPhone(maybePhone) && !trimmed.includes("@") && !/[a-zA-Z]/.test(trimmed)) {
+    const snap = await getDoc(doc(db, "phones", maybePhone));
+    return snap.exists() ? snap.data() : null;
+  }
+
+  const username = normalizeUsername(trimmed);
+  if (isValidUsername(username)) {
+    const snap = await getDoc(doc(db, "usernames", username));
+    return snap.exists() ? snap.data() : null;
+  }
+
+  return null;
+}
+
+export async function signUpAccount({ name, phone, email, password, username, avatarColorIndex = 0 }) {
+  const cleanName = String(name || "").trim();
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanPhone = normalizePhone(phone);
+  const cleanUsername = normalizeUsername(username);
+
+  if (!cleanName) throw new Error("Please enter your name.");
+  if (!isValidPhone(cleanPhone)) throw new Error("Please enter a valid mobile number.");
+  if (!cleanEmail || !cleanEmail.includes("@")) throw new Error("Please enter a valid email.");
+  if (!password || password.length < 6) throw new Error("Password must be at least 6 characters.");
+  if (!isValidUsername(cleanUsername)) {
+    throw new Error("Username must be 3–24 characters (letters, numbers, _ or .).");
+  }
+
+  const [phoneSnap, userSnap] = await Promise.all([
+    getDoc(doc(db, "phones", cleanPhone)),
+    getDoc(doc(db, "usernames", cleanUsername)),
+  ]);
+
+  if (phoneSnap.exists()) {
+    throw new Error("This mobile number is already registered.");
+  }
+  if (userSnap.exists()) {
+    throw new Error("This username is already taken.");
+  }
+
+  const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  const user = credential.user;
+  const now = Date.now();
+
+  const userProfile = {
+    uid: user.uid,
+    name: cleanName,
+    username: cleanUsername,
+    phone: cleanPhone,
+    email: cleanEmail,
+    avatar: null,
+    avatarColorIndex,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const lookupBase = {
+    uid: user.uid,
+    name: cleanName,
+    username: cleanUsername,
+    phone: cleanPhone,
+    email: cleanEmail,
+    avatar: null,
+    avatarColorIndex,
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "users", user.uid), userProfile);
+    batch.set(doc(db, "usernames", cleanUsername), lookupBase);
+    batch.set(doc(db, "phones", cleanPhone), lookupBase);
+    await batch.commit();
+    return userProfile;
+  } catch (err) {
+    try {
+      await deleteUser(user);
+    } catch {
+      // Ignore cleanup failure
+    }
+    throw err;
+  }
+}
+
+export async function loginWithIdentifier({ identifier, password }) {
+  const raw = String(identifier || "").trim();
+  if (!raw || !password) {
+    throw new Error("Please enter your login ID and password.");
+  }
+
+  let emailToUse = "";
+  if (raw.includes("@") && !raw.startsWith("@")) {
+    emailToUse = raw.toLowerCase();
+  } else {
+    const found = await lookupUserByIdentifier(raw);
+    if (!found || !found.email) {
+      throw new Error("No account found with that username or mobile number.");
+    }
+    emailToUse = found.email;
+  }
+
+  const credential = await signInWithEmailAndPassword(auth, emailToUse, password);
+  return fetchUserProfile(credential.user.uid);
+}
+
+export async function logoutAccount() {
+  await signOut(auth);
+}
+
+export async function fetchUserProfile(uid) {
+  if (!uid) return null;
+  const snap = await getDoc(doc(db, "users", uid));
+  return snap.exists() ? snap.data() : null;
+}
+
+export async function updateOwnProfile(profile, updates) {
+  if (!profile?.uid) return null;
+  const nextName = typeof updates.name === "string" ? updates.name.trim() : profile.name;
+  const nextAvatar = updates.avatar !== undefined ? updates.avatar : profile.avatar || null;
+  const nextColor =
+    Number.isInteger(updates.avatarColorIndex)
+      ? updates.avatarColorIndex
+      : profile.avatarColorIndex ?? 0;
+  const now = Date.now();
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, "users", profile.uid), {
+    name: nextName,
+    avatar: nextAvatar,
+    avatarColorIndex: nextColor,
+    updatedAt: now,
+  });
+  batch.update(doc(db, "usernames", profile.username), {
+    name: nextName,
+    avatar: nextAvatar,
+    avatarColorIndex: nextColor,
+  });
+  batch.update(doc(db, "phones", profile.phone), {
+    name: nextName,
+    avatar: nextAvatar,
+    avatarColorIndex: nextColor,
+  });
+  await batch.commit();
+
+  return {
+    ...profile,
+    name: nextName,
+    avatar: nextAvatar,
+    avatarColorIndex: nextColor,
+    updatedAt: now,
+  };
+}
+
+export function subscribeUserFriends(uid, onUpdate, onError) {
+  return onSnapshot(
+    collection(db, "users", uid, "friends"),
+    (snapshot) => {
+      const items = [];
+      snapshot.forEach((docSnap) => items.push(docSnap.data()));
+      onUpdate(items);
+    },
+    onError
+  );
+}
+
+export function subscribePrivateEntries(uid, onUpdate, onError) {
+  return onSnapshot(
+    collection(db, "users", uid, "privateEntries"),
+    (snapshot) => {
+      const items = [];
+      snapshot.forEach((docSnap) => items.push(docSnap.data()));
+      items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      onUpdate(items);
+    },
+    onError
+  );
+}
+
+export function subscribeUserLinks(uid, onUpdate, onError) {
+  const q = query(collection(db, "links"), where("users", "array-contains", uid));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = [];
+      snapshot.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
+      onUpdate(items);
+    },
+    onError
+  );
+}
+
+export function subscribeLinkTransactions(linkId, onUpdate, onError) {
+  return onSnapshot(
+    collection(db, "links", linkId, "transactions"),
+    (snapshot) => {
+      const items = [];
+      snapshot.forEach((docSnap) => items.push(docSnap.data()));
+      items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      onUpdate(items);
+    },
+    onError
+  );
+}
+
+export async function saveUserFriend(uid, friend) {
+  await setDoc(doc(db, "users", uid, "friends", friend.id), friend);
+}
+
+export async function updateUserFriendFields(uid, friendId, patch) {
+  await updateDoc(doc(db, "users", uid, "friends", friendId), {
+    ...patch,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function removeUserFriendDoc(uid, friendId) {
+  await deleteDoc(doc(db, "users", uid, "friends", friendId));
+}
+
+export async function createOrEnsureLink(currentUser, targetProfile) {
+  if (!currentUser?.uid || !targetProfile?.uid) return null;
+  if (currentUser.uid === targetProfile.uid) {
+    throw new Error("You cannot link with your own account.");
+  }
+
+  const linkId = makeLinkId(currentUser.uid, targetProfile.uid);
+  const linkRef = doc(db, "links", linkId);
+  const existingSnap = await getDoc(linkRef);
+
+  if (existingSnap.exists()) {
+    return { id: existingSnap.id, ...existingSnap.data() };
+  }
+
+  const now = Date.now();
+  const users = getSortedPair(currentUser.uid, targetProfile.uid);
+  const linkData = {
+    users,
+    profiles: {
+      [currentUser.uid]: {
+        uid: currentUser.uid,
+        name: currentUser.name,
+        username: currentUser.username,
+        avatar: currentUser.avatar || null,
+        avatarColorIndex: currentUser.avatarColorIndex ?? 0,
+      },
+      [targetProfile.uid]: {
+        uid: targetProfile.uid,
+        name: targetProfile.name,
+        username: targetProfile.username,
+        avatar: targetProfile.avatar || null,
+        avatarColorIndex: targetProfile.avatarColorIndex ?? 0,
+      },
+    },
+    requestedBy: currentUser.uid,
+    status: "pending",
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await setDoc(linkRef, linkData);
+  return { id: linkId, ...linkData };
+}
+
+export async function acceptLink(currentUser, linkId, friendToSync = null, privateEntriesToMigrate = []) {
+  const linkRef = doc(db, "links", linkId);
+  const snap = await getDoc(linkRef);
+  if (!snap.exists()) throw new Error("Link request no longer exists.");
+
+  const data = snap.data();
+  const otherUid = data.users.find((u) => u !== currentUser.uid);
+  const otherProfile = data.profiles?.[otherUid] || {};
+  const now = Date.now();
+
+  const batch = writeBatch(db);
+  batch.update(linkRef, {
+    status: "accepted",
+    [`profiles.${currentUser.uid}`]: {
+      uid: currentUser.uid,
+      name: currentUser.name,
+      username: currentUser.username,
+      avatar: currentUser.avatar || null,
+      avatarColorIndex: currentUser.avatarColorIndex ?? 0,
+    },
+    updatedAt: now,
+  });
+
+  if (friendToSync) {
+    batch.update(doc(db, "users", currentUser.uid, "friends", friendToSync.id), {
+      linkedUid: otherUid,
+      linkId,
+      linkStatus: "accepted",
+      username: otherProfile.username || friendToSync.username || null,
+      updatedAt: now,
+    });
+  } else {
+    const newFriendId = otherUid;
+    batch.set(doc(db, "users", currentUser.uid, "friends", newFriendId), {
+      id: newFriendId,
+      name: otherProfile.name || otherProfile.username || "Friend",
+      username: otherProfile.username || null,
+      phone: null,
+      linkedUid: otherUid,
+      linkId,
+      linkStatus: "accepted",
+      onHome: true,
+      favorite: false,
+      avatar: otherProfile.avatar || null,
+      avatarColorIndex: otherProfile.avatarColorIndex ?? 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  privateEntriesToMigrate.forEach((entry) => {
+    const txRef = doc(db, "links", linkId, "transactions", entry.id);
+    const isSettled = entry.type === "settled";
+    batch.set(txRef, {
+      id: entry.id,
+      linkId,
+      creditorId: isSettled ? null : entry.type === "receive" ? currentUser.uid : otherUid,
+      debtorId: isSettled ? null : entry.type === "receive" ? otherUid : currentUser.uid,
+      type: isSettled ? "settled" : "entry",
+      amount: isSettled ? null : entry.amount,
+      note: entry.note || "",
+      createdBy: currentUser.uid,
+      timestamp: entry.timestamp || now,
+      updatedAt: now,
+    });
+    batch.delete(doc(db, "users", currentUser.uid, "privateEntries", entry.id));
+  });
+
+  await batch.commit();
+}
+
+export async function migratePrivateEntriesToLink(currentUser, friend, privateEntries) {
+  if (!currentUser?.uid || !friend?.linkId || !friend?.linkedUid || privateEntries.length === 0) {
+    return;
+  }
+  const now = Date.now();
+  const batch = writeBatch(db);
+  privateEntries.forEach((entry) => {
+    const txRef = doc(db, "links", friend.linkId, "transactions", entry.id);
+    const isSettled = entry.type === "settled";
+    batch.set(txRef, {
+      id: entry.id,
+      linkId: friend.linkId,
+      creditorId: isSettled ? null : entry.type === "receive" ? currentUser.uid : friend.linkedUid,
+      debtorId: isSettled ? null : entry.type === "receive" ? friend.linkedUid : currentUser.uid,
+      type: isSettled ? "settled" : "entry",
+      amount: isSettled ? null : entry.amount,
+      note: entry.note || "",
+      createdBy: currentUser.uid,
+      timestamp: entry.timestamp || now,
+      updatedAt: now,
+    });
+    batch.delete(doc(db, "users", currentUser.uid, "privateEntries", entry.id));
+  });
+  await batch.commit();
+}
+
+export async function deleteLinkDoc(linkId) {
+  if (!linkId) return;
+  await deleteDoc(doc(db, "links", linkId));
+}
+
+export async function savePrivateEntry(uid, entry) {
+  await setDoc(doc(db, "users", uid, "privateEntries", entry.id), entry);
+}
+
+export async function updatePrivateEntryDoc(uid, entryId, patch) {
+  await updateDoc(doc(db, "users", uid, "privateEntries", entryId), {
+    ...patch,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function deletePrivateEntryDoc(uid, entryId) {
+  await deleteDoc(doc(db, "users", uid, "privateEntries", entryId));
+}
+
+export async function clearAllPrivateEntries(uid, entries) {
+  if (!entries.length) return;
+  const batch = writeBatch(db);
+  entries.forEach((entry) => {
+    batch.delete(doc(db, "users", uid, "privateEntries", entry.id));
+  });
+  await batch.commit();
+}
+
+export async function saveLinkTransaction(linkId, tx) {
+  await setDoc(doc(db, "links", linkId, "transactions", tx.id), tx);
+}
+
+export async function updateLinkTransactionDoc(linkId, txId, patch) {
+  await updateDoc(doc(db, "links", linkId, "transactions", txId), {
+    ...patch,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function deleteLinkTransactionDoc(linkId, txId) {
+  await deleteDoc(doc(db, "links", linkId, "transactions", txId));
+}
+
+export async function clearLinkTransactions(linkId) {
+  const snap = await getDocs(collection(db, "links", linkId, "transactions"));
+  if (snap.empty) return;
+  const batch = writeBatch(db);
+  snap.forEach((docSnap) => batch.delete(docSnap.ref));
+  await batch.commit();
+}

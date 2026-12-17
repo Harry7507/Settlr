@@ -37,36 +37,15 @@
         </span>
       </a>
 
-      <div class="nav-backdrop" id="nav-backdrop" aria-hidden="true"></div>
-
       <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
-        <div class="nav-drawer-header">
-          <span class="nav-drawer-title">Menu</span>
-          <button
-            type="button"
-            class="icon-close"
-            id="nav-close"
-            aria-label="Close navigation menu"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M6 6L18 18M18 6L6 18"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
         <ul class="nav-list">
           <li><a href="#home" class="nav-link is-active" id="nav-home" aria-current="page">Home</a></li>
+          <li>
+            <a href="#friends" class="nav-link" id="nav-friends">
+              <span>Friends</span>
+              <span class="nav-badge" id="nav-friends-badge" hidden>0</span>
+            </a>
+          </li>
           <li><a href="#history" class="nav-link" id="nav-history">History</a></li>
           <li>
             <button
@@ -104,32 +83,20 @@
             type="search"
             class="search-input"
             id="person-search"
-            placeholder="Search person..."
-            aria-label="Search person"
+            placeholder="Search..."
+            aria-label="Search people, friends, or history"
           />
         </div>
 
         <button
           type="button"
-          class="menu-toggle"
-          aria-expanded="false"
-          aria-controls="primary-nav"
-          aria-label="Toggle navigation menu"
+          class="account-pill"
+          id="account-trigger"
+          aria-haspopup="dialog"
+          aria-controls="auth-modal"
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M4 7H20M4 12H20M4 17H20"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
+          <span class="account-pill-avatar" id="account-pill-avatar" hidden></span>
+          <span class="account-pill-label" id="account-pill-label">Log in</span>
         </button>
       </div>
     </div>
@@ -137,6 +104,39 @@
 
   <main class="main-section" aria-label="Main content">
     <div class="main-inner">
+      <div class="mobile-search-bar" id="mobile-search-bar">
+        <svg
+          class="search-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
+          <path
+            d="M20 20L16.65 16.65"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <input
+          type="search"
+          class="search-input search-input--mobile"
+          id="mobile-search-input"
+          placeholder="Search person or friend..."
+          aria-label="Search people, friends, or history"
+        />
+      </div>
+
+      <div class="auth-banner" id="auth-banner" hidden>
+        <span class="auth-banner-text" id="auth-banner-text">
+          Local mode — log in or sign up to link friends across devices.
+        </span>
+        <button type="button" class="btn-link-accent" id="auth-banner-btn">Log in / Sign up</button>
+      </div>
+
       <div class="main-empty" id="empty-state">
         <p class="empty-state-text">Track who owes you and whom you owe in one place.</p>
         <button type="button" class="btn-add-people" id="add-people-empty-btn">
@@ -188,6 +188,31 @@
         <p class="search-empty" id="search-empty" hidden>No matching person found.</p>
       </div>
 
+      <div class="friends-view" id="friends-view" hidden>
+        <section class="friend-requests-section" id="friend-requests-section" hidden>
+          <div class="sub-toolbar">
+            <h2 class="sub-section-title">Link Requests</h2>
+            <span class="people-count" id="friend-requests-count">0</span>
+          </div>
+          <div class="friends-list" id="friend-requests-list"></div>
+        </section>
+
+        <div class="main-toolbar">
+          <div class="toolbar-heading">
+            <h1 class="section-title">Friends</h1>
+            <span class="people-count" id="friends-count">0</span>
+          </div>
+          <button type="button" class="btn-primary btn-compact-cta" id="add-friend-btn">
+            Add Friend
+          </button>
+        </div>
+
+        <div class="friends-list" id="friends-list"></div>
+        <p class="search-empty" id="friends-empty" hidden>
+          No friends added yet. Add a friend by username, mobile number, or name.
+        </p>
+      </div>
+
       <div class="history-view" id="history-view" hidden>
         <div class="main-toolbar">
           <div class="toolbar-heading">
@@ -205,16 +230,80 @@
     </div>
   </main>
 
-  <div class="modal-backdrop" id="add-person-backdrop" hidden>
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="mobile-nav-item is-active" id="mobile-nav-home" aria-current="page">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M3 10.5L12 3L21 10.5V20C21 20.55 20.55 21 20 21H15V14.5H9V21H4C3.45 21 3 20.55 3 20V10.5Z"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>Home</span>
+    </button>
+
+    <button type="button" class="mobile-nav-item" id="mobile-nav-friends">
+      <span class="mobile-nav-icon-wrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M16 19C16 16.5 13.3 15 10 15C6.7 15 4 16.5 4 19M17.5 14.2C19.3 14.6 20.5 15.8 20.5 17.5M14.5 5.2C15.9 5.7 16.8 7 16.8 8.5C16.8 10 15.9 11.3 14.5 11.8M10 11.8C11.9 11.8 13.4 10.3 13.4 8.4C13.4 6.5 11.9 5 10 5C8.1 5 6.6 6.5 6.6 8.4C6.6 10.3 8.1 11.8 10 11.8Z"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span class="mobile-nav-dot" id="mobile-friends-badge" hidden></span>
+      </span>
+      <span>Friends</span>
+    </button>
+
+    <button type="button" class="mobile-nav-item" id="mobile-nav-history">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12 8V12L14.8 14.2M3.5 12C3.5 7.3 7.3 3.5 12 3.5C16.7 3.5 20.5 7.3 20.5 12C20.5 16.7 16.7 20.5 12 20.5C8.7 20.5 5.9 18.6 4.5 15.8"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>History</span>
+    </button>
+
+    <button type="button" class="mobile-nav-item" id="mobile-nav-settings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12 15C13.66 15 15 13.66 15 12C15 10.34 13.66 9 12 9C10.34 9 9 10.34 9 12C9 13.66 10.34 15 12 15Z"
+          stroke="currentColor"
+          stroke-width="1.9"
+        />
+        <path
+          d="M19.4 15A1.65 1.65 0 0 0 19.73 16.82L19.79 16.88A2 2 0 1 1 16.96 19.71L16.9 19.65A1.65 1.65 0 0 0 15.08 19.32A1.65 1.65 0 0 0 14.08 20.83V21A2 2 0 1 1 10.08 21V20.91A1.65 1.65 0 0 0 9 19.4A1.65 1.65 0 0 0 7.18 19.73L7.12 19.79A2 2 0 1 1 4.29 16.96L4.35 16.9A1.65 1.65 0 0 0 4.68 15.08A1.65 1.65 0 0 0 3.17 14.08H3A2 2 0 1 1 3 10.08H3.09A1.65 1.65 0 0 0 4.6 9A1.65 1.65 0 0 0 4.27 7.18L4.21 7.12A2 2 0 1 1 7.04 4.29L7.1 4.35A1.65 1.65 0 0 0 8.92 4.68H9A1.65 1.65 0 0 0 10 3.17V3A2 2 0 1 1 14 3V3.09A1.65 1.65 0 0 0 15 4.6A1.65 1.65 0 0 0 16.82 4.27L16.88 4.21A2 2 0 1 1 19.71 7.04L19.65 7.1A1.65 1.65 0 0 0 19.32 8.92V9A1.65 1.65 0 0 0 20.83 10H21A2 2 0 1 1 21 14H20.91A1.65 1.65 0 0 0 19.4 15Z"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>Settings</span>
+    </button>
+  </nav>
+
+  <!-- Pick from Friends Modal (Add People on Home) -->
+  <div class="modal-backdrop modal-backdrop--sheet" id="add-person-backdrop" hidden>
     <div
-      class="modal-dialog"
+      class="modal-dialog modal-dialog--sheet"
       id="add-person-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-person-title"
     >
       <div class="modal-header">
-        <h2 class="modal-title" id="add-person-title">Add People</h2>
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="add-person-title">Add People</h2>
+          <p class="modal-subtitle">Select a friend to track on Home</p>
+        </div>
         <button
           type="button"
           class="icon-close"
@@ -232,7 +321,58 @@
         </button>
       </div>
 
-      <form class="modal-form" id="add-person-form" novalidate>
+      <div class="modal-body picker-modal-body">
+        <div class="picker-friends-list" id="picker-friends-list"></div>
+        <div class="picker-empty" id="picker-empty" hidden>
+          <p class="picker-empty-text" id="picker-empty-text">
+            You haven't added any friends yet.
+          </p>
+        </div>
+      </div>
+
+      <div class="modal-footer modal-footer--between">
+        <button type="button" class="btn-link-accent" id="picker-add-new-friend">
+          + Add new friend
+        </button>
+        <button type="button" class="btn-secondary" id="add-person-cancel">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Friend Modal -->
+  <div class="modal-backdrop modal-backdrop--sheet" id="add-friend-backdrop" hidden>
+    <div
+      class="modal-dialog modal-dialog--sheet"
+      id="add-friend-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-friend-title"
+    >
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="add-friend-title">Add Friend</h2>
+          <p class="modal-subtitle" id="add-friend-subtitle">
+            Link via username or mobile, or add locally
+          </p>
+        </div>
+        <button
+          type="button"
+          class="icon-close"
+          id="add-friend-close"
+          aria-label="Close add friend modal"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-form" id="add-friend-form" novalidate>
         <div class="modal-body">
           <div class="avatar-picker">
             <div class="person-avatar person-avatar--lg" id="add-person-avatar-preview"></div>
@@ -253,6 +393,23 @@
             </div>
           </div>
 
+          <div class="field-group" id="friend-lookup-group">
+            <div class="outlined-field">
+              <input
+                type="text"
+                class="field-input"
+                id="friend-lookup-input"
+                placeholder=" "
+                autocomplete="off"
+                maxlength="40"
+              />
+              <label class="outlined-label" for="friend-lookup-input">
+                Username or mobile <span class="field-optional">(optional)</span>
+              </label>
+            </div>
+            <p class="field-hint" id="friend-lookup-status" hidden></p>
+          </div>
+
           <div class="field-group">
             <div class="outlined-field">
               <input
@@ -263,27 +420,398 @@
                 autocomplete="off"
                 maxlength="50"
               />
-              <label class="outlined-label" for="person-name-input">Person name</label>
+              <label class="outlined-label" for="person-name-input">Friend's name</label>
             </div>
             <p class="field-error" id="person-name-error" hidden></p>
           </div>
-
-          <div class="person-suggestions" id="person-suggestions" hidden>
-            <span class="person-suggestions-label">Previously added</span>
-            <div class="person-suggestions-list" id="person-suggestions-list"></div>
-          </div>
         </div>
+
         <div class="modal-footer">
-          <button type="button" class="btn-secondary" id="add-person-cancel">Cancel</button>
-          <button type="submit" class="btn-primary">Add Person</button>
+          <button type="button" class="btn-secondary" id="add-friend-cancel">Cancel</button>
+          <button type="submit" class="btn-primary" id="add-friend-submit">Add Friend</button>
         </div>
       </form>
     </div>
   </div>
 
-  <div class="modal-backdrop" id="tx-backdrop" hidden>
+  <!-- Friend Settings Modal -->
+  <div class="modal-backdrop modal-backdrop--sheet" id="friend-settings-backdrop" hidden>
     <div
-      class="modal-dialog"
+      class="modal-dialog modal-dialog--sheet"
+      id="friend-settings-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="friend-settings-title"
+    >
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="friend-settings-title">Friend Settings</h2>
+          <p class="modal-subtitle" id="friend-settings-subtitle"></p>
+        </div>
+        <button
+          type="button"
+          class="icon-close"
+          id="friend-settings-close"
+          aria-label="Close friend settings"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-form" id="friend-settings-form" novalidate>
+        <div class="modal-body">
+          <div class="avatar-picker">
+            <div class="person-avatar person-avatar--lg" id="fs-avatar-preview"></div>
+            <div class="avatar-picker-actions">
+              <input
+                type="file"
+                id="fs-avatar-input"
+                class="sr-only-input"
+                accept="image/*"
+              />
+              <button type="button" class="btn-secondary btn-compact" id="fs-avatar-trigger">
+                Add photo
+              </button>
+              <button type="button" class="btn-link-muted" id="fs-avatar-remove" hidden>
+                Remove
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="outlined-field">
+              <input
+                type="text"
+                class="field-input"
+                id="fs-name-input"
+                placeholder=" "
+                autocomplete="off"
+                maxlength="50"
+              />
+              <label class="outlined-label" for="fs-name-input">Display name</label>
+            </div>
+            <p class="field-error" id="fs-name-error" hidden></p>
+          </div>
+
+          <div class="settings-divider-list">
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <span class="settings-item-label" id="fs-on-home-label">Show on Home</span>
+                <span class="settings-item-desc">Include in active Home ledger</span>
+              </div>
+              <button
+                type="button"
+                class="theme-switch"
+                id="fs-on-home-toggle"
+                role="switch"
+                aria-checked="true"
+                aria-labelledby="fs-on-home-label"
+              >
+                <span class="theme-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <span class="settings-item-label" id="fs-favorite-label">Pin as Favorite</span>
+                <span class="settings-item-desc">Keep at the top of lists</span>
+              </div>
+              <button
+                type="button"
+                class="theme-switch"
+                id="fs-favorite-toggle"
+                role="switch"
+                aria-checked="false"
+                aria-labelledby="fs-favorite-label"
+              >
+                <span class="theme-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="fs-link-box" id="fs-link-box">
+            <div class="fs-link-header">
+              <span class="settings-item-label">Account Link</span>
+              <span class="friend-status-pill" id="fs-link-badge">Local only</span>
+            </div>
+            <p class="fs-link-desc" id="fs-link-desc"></p>
+            <div class="fs-link-form" id="fs-link-form" hidden>
+              <div class="outlined-field">
+                <input
+                  type="text"
+                  class="field-input"
+                  id="fs-link-identifier"
+                  placeholder=" "
+                  autocomplete="off"
+                  maxlength="40"
+                />
+                <label class="outlined-label" for="fs-link-identifier">
+                  Username or mobile number
+                </label>
+              </div>
+              <button type="button" class="btn-secondary btn-compact" id="fs-send-link-btn">
+                Link Account
+              </button>
+            </div>
+            <p class="field-error" id="fs-link-error" hidden></p>
+            <button type="button" class="btn-link-coral" id="fs-unlink-btn" hidden>
+              Unlink account
+            </button>
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer--between">
+          <button type="button" class="btn-link-coral" id="fs-remove-btn">Remove Friend</button>
+          <button type="submit" class="btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Auth / Account Modal (Login, 2-step Signup, Profile) -->
+  <div class="modal-backdrop modal-backdrop--sheet" id="auth-backdrop" hidden>
+    <div
+      class="modal-dialog modal-dialog--sheet"
+      id="auth-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+    >
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="auth-modal-title">Log in to Settlr</h2>
+          <p class="modal-subtitle" id="auth-modal-subtitle">
+            Sync ledgers &amp; link directly with friends
+          </p>
+        </div>
+        <button
+          type="button"
+          class="icon-close"
+          id="auth-close"
+          aria-label="Close account dialog"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Signed-out View: Login & 2-Step Signup -->
+      <div id="auth-guest-view">
+        <div class="auth-tabs" role="tablist" aria-label="Account mode">
+          <button
+            type="button"
+            class="auth-tab is-active"
+            id="auth-tab-login"
+            role="tab"
+            aria-selected="true"
+          >
+            Log In
+          </button>
+          <button
+            type="button"
+            class="auth-tab"
+            id="auth-tab-signup"
+            role="tab"
+            aria-selected="false"
+          >
+            Sign Up
+          </button>
+        </div>
+
+        <form class="modal-form" id="login-form" novalidate>
+          <div class="modal-body">
+            <div class="field-group">
+              <div class="outlined-field">
+                <input
+                  type="text"
+                  class="field-input"
+                  id="login-identifier"
+                  placeholder=" "
+                  autocomplete="username"
+                />
+                <label class="outlined-label" for="login-identifier">
+                  Username, mobile number, or email
+                </label>
+              </div>
+            </div>
+            <div class="field-group">
+              <div class="outlined-field">
+                <input
+                  type="password"
+                  class="field-input"
+                  id="login-password"
+                  placeholder=" "
+                  autocomplete="current-password"
+                />
+                <label class="outlined-label" for="login-password">Password</label>
+              </div>
+              <p class="field-error" id="login-error" hidden></p>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" id="login-cancel">Cancel</button>
+            <button type="submit" class="btn-primary" id="login-submit">Log In</button>
+          </div>
+        </form>
+
+        <form class="modal-form" id="signup-form" novalidate hidden>
+          <div class="modal-body" id="signup-step-1">
+            <p class="signup-step-label">Step 1 of 2 · Personal details</p>
+            <div class="field-group">
+              <div class="outlined-field">
+                <input
+                  type="text"
+                  class="field-input"
+                  id="signup-name"
+                  placeholder=" "
+                  autocomplete="name"
+                  maxlength="60"
+                />
+                <label class="outlined-label" for="signup-name">Full name</label>
+              </div>
+            </div>
+            <div class="field-group">
+              <div class="outlined-field">
+                <input
+                  type="tel"
+                  inputmode="tel"
+                  class="field-input"
+                  id="signup-phone"
+                  placeholder=" "
+                  autocomplete="tel"
+                  maxlength="20"
+                />
+                <label class="outlined-label" for="signup-phone">Mobile number</label>
+              </div>
+            </div>
+            <div class="field-group">
+              <div class="outlined-field">
+                <input
+                  type="email"
+                  inputmode="email"
+                  class="field-input"
+                  id="signup-email"
+                  placeholder=" "
+                  autocomplete="email"
+                  maxlength="120"
+                />
+                <label class="outlined-label" for="signup-email">Email</label>
+              </div>
+            </div>
+            <div class="field-group">
+              <div class="outlined-field">
+                <input
+                  type="password"
+                  class="field-input"
+                  id="signup-password"
+                  placeholder=" "
+                  autocomplete="new-password"
+                />
+                <label class="outlined-label" for="signup-password">Password</label>
+              </div>
+              <p class="field-error" id="signup-step1-error" hidden></p>
+            </div>
+          </div>
+
+          <div class="modal-body" id="signup-step-2" hidden>
+            <div class="signup-step2-top">
+              <p class="signup-step-label">Step 2 of 2 · Create your unique username</p>
+              <button type="button" class="btn-link-accent" id="signup-back-btn">← Back</button>
+            </div>
+            <p class="signup-summary-chip" id="signup-summary-chip"></p>
+            <div class="field-group">
+              <div class="outlined-field">
+                <input
+                  type="text"
+                  class="field-input"
+                  id="signup-username"
+                  placeholder=" "
+                  autocomplete="off"
+                  maxlength="24"
+                />
+                <label class="outlined-label" for="signup-username">Username</label>
+              </div>
+              <p class="field-hint" id="signup-username-hint">
+                3–24 characters: lowercase letters, numbers, _ or .
+              </p>
+              <p class="field-error" id="signup-step2-error" hidden></p>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" id="signup-cancel">Cancel</button>
+            <button type="button" class="btn-primary" id="signup-next-btn">Continue</button>
+            <button type="submit" class="btn-primary" id="signup-submit-btn" hidden>
+              Create Account
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Signed-in Profile View -->
+      <div id="auth-profile-view" hidden>
+        <div class="modal-body">
+          <div class="avatar-picker">
+            <div class="person-avatar person-avatar--lg" id="profile-avatar-preview"></div>
+            <div class="avatar-picker-actions">
+              <input
+                type="file"
+                id="profile-avatar-input"
+                class="sr-only-input"
+                accept="image/*"
+              />
+              <button type="button" class="btn-secondary btn-compact" id="profile-avatar-trigger">
+                Change photo
+              </button>
+              <button type="button" class="btn-link-muted" id="profile-avatar-remove" hidden>
+                Remove
+              </button>
+            </div>
+          </div>
+
+          <div class="profile-meta-list">
+            <div class="profile-meta-row">
+              <span class="profile-meta-label">Name</span>
+              <span class="profile-meta-value" id="profile-name-val"></span>
+            </div>
+            <div class="profile-meta-row">
+              <span class="profile-meta-label">Username</span>
+              <span class="profile-meta-value" id="profile-username-val"></span>
+            </div>
+            <div class="profile-meta-row">
+              <span class="profile-meta-label">Mobile</span>
+              <span class="profile-meta-value" id="profile-phone-val"></span>
+            </div>
+            <div class="profile-meta-row">
+              <span class="profile-meta-label">Email</span>
+              <span class="profile-meta-value" id="profile-email-val"></span>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer--between">
+          <button type="button" class="btn-link-coral" id="logout-btn">Log Out</button>
+          <button type="button" class="btn-secondary" id="profile-done-btn">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop modal-backdrop--sheet" id="tx-backdrop" hidden>
+    <div
+      class="modal-dialog modal-dialog--sheet"
       id="tx-modal"
       role="dialog"
       aria-modal="true"
@@ -352,9 +880,9 @@
     </div>
   </div>
 
-  <div class="modal-backdrop" id="person-history-backdrop" hidden>
+  <div class="modal-backdrop modal-backdrop--sheet" id="person-history-backdrop" hidden>
     <div
-      class="modal-dialog modal-dialog--wide"
+      class="modal-dialog modal-dialog--wide modal-dialog--sheet"
       id="person-history-modal"
       role="dialog"
       aria-modal="true"
@@ -532,9 +1060,9 @@
     </div>
   </div>
 
-  <div class="modal-backdrop" id="settings-backdrop" hidden>
+  <div class="modal-backdrop modal-backdrop--sheet" id="settings-backdrop" hidden>
     <div
-      class="modal-dialog"
+      class="modal-dialog modal-dialog--sheet"
       id="settings-modal"
       role="dialog"
       aria-modal="true"
@@ -582,10 +1110,22 @@
             <span class="theme-switch-thumb" aria-hidden="true"></span>
           </button>
         </div>
+
+        <div class="settings-item settings-item--account">
+          <div class="settings-item-info">
+            <span class="settings-item-label">Account</span>
+            <span class="settings-item-desc" id="settings-account-desc">
+              Local mode (not signed in)
+            </span>
+          </div>
+          <button type="button" class="btn-secondary btn-compact" id="settings-account-btn">
+            Log in
+          </button>
+        </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

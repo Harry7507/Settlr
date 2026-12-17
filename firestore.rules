@@ -1,0 +1,470 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Settlr — Enterprise Firestore: settlr-db)
+// ===============================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - uid: string (required, immutable, == userId)
+//   - name: string (required, 1..60 chars)
+//   - username: string (required, immutable, ^[a-z0-9_.]{3,24}$)
+//   - phone: string (required, immutable, ^[+0-9]{7,20}$)
+//   - email: string (required, immutable, 3..120 chars)
+//   - avatar: string | null (optional, <= 150000 chars)
+//   - avatarColorIndex: int (required, 0..19)
+//   - createdAt: int (required, immutable)
+//   - updatedAt: int (required)
+//
+// Collection: usernames/{usernameKey}
+// Document ID: canonical lowercase username (^[a-z0-9_.]{3,24}$)
+// Intentional design note: `get` is public (`true`) so unauthenticated login
+// can resolve username -> email by exact document ID and signed-in users can
+// check username availability / search friends; `list` is disabled (`false`)
+// to prevent user enumeration.
+// Fields:
+//   - uid: string (required, immutable, == request.auth.uid on create)
+//   - username: string (required, immutable, == usernameKey)
+//   - email: string (required, immutable, 3..120 chars)
+//   - phone: string (required, immutable, ^[+0-9]{7,20}$)
+//   - name: string (required, 1..60 chars)
+//   - avatar: string | null (required, <= 150000 chars)
+//   - avatarColorIndex: int (required, 0..19)
+//
+// Collection: phones/{phoneKey}
+// Document ID: canonical normalized phone (^[+0-9]{7,20}$)
+// Intentional design note: `get` is public (`true`) for exact-match phone
+// login resolution, availability checks, and friend search; `list` is `false`.
+// Fields:
+//   - uid: string (required, immutable, == request.auth.uid on create)
+//   - phone: string (required, immutable, == phoneKey)
+//   - email: string (required, immutable, 3..120 chars)
+//   - username: string (required, immutable, ^[a-z0-9_.]{3,24}$)
+//   - name: string (required, 1..60 chars)
+//   - avatar: string | null (required, <= 150000 chars)
+//   - avatarColorIndex: int (required, 0..19)
+//
+// Collection: users/{userId}/friends/{friendId}
+// Document ID: friend record ID
+// Fields:
+//   - id: string (required, immutable, == friendId)
+//   - name: string (required, 1..60 chars)
+//   - username: string | null (required, <= 30 chars)
+//   - phone: string | null (required, <= 25 chars)
+//   - linkedUid: string | null (required, <= 128 chars)
+//   - linkId: string | null (required, <= 260 chars)
+//   - linkStatus: string (required, 'unlinked' | 'pending' | 'accepted')
+//   - onHome: bool (required)
+//   - favorite: bool (required)
+//   - avatar: string | null (required, <= 150000 chars)
+//   - avatarColorIndex: int (required, 0..19)
+//   - createdAt: int (required, immutable)
+//   - updatedAt: int (required)
+//
+// Collection: users/{userId}/privateEntries/{entryId}
+// Document ID: private entry ID
+// Fields:
+//   - id: string (required, immutable, == entryId)
+//   - friendId: string (required, 1..128 chars)
+//   - type: string (required, 'receive' | 'give' | 'settled')
+//   - amount: number | null (required; > 0 for 'receive'/'give', null or number for 'settled')
+//   - note: string (required, <= 200 chars)
+//   - timestamp: int (required)
+//   - updatedAt: int (required)
+//
+// Collection: links/{linkId}
+// Document ID: canonical sorted pair `${users[0]}_${users[1]}` where users[0] < users[1]
+// Fields:
+//   - users: list<string> (required, immutable, size 2, sorted, 1..128 chars each)
+//   - profiles: map (required, size <= 10)
+//   - requestedBy: string (required, immutable, == request.auth.uid on create, in users)
+//   - status: string (required, 'pending' on create; 'pending' | 'accepted' on update;
+//             only non-requester may transition 'pending' -> 'accepted'; cannot revert)
+//   - createdAt: int (required, immutable)
+//   - updatedAt: int (required)
+//
+// Collection: links/{linkId}/transactions/{txId}
+// Document ID: transaction ID
+// Access requires parent link to exist, be 'accepted', and include request.auth.uid.
+// Fields:
+//   - id: string (required, immutable, == txId)
+//   - linkId: string (required, immutable, == linkId)
+//   - creditorId: string | null (required; in link.users and != debtorId for 'entry', null for 'settled')
+//   - debtorId: string | null (required; in link.users and != creditorId for 'entry', null for 'settled')
+//   - type: string (required, 'entry' | 'settled')
+//   - amount: number | null (required; > 0 for 'entry', null or number for 'settled')
+//   - note: string (required, <= 200 chars)
+//   - createdBy: string (required, immutable, == request.auth.uid on create, in link.users)
+//   - timestamp: int (required, immutable)
+//   - updatedAt: int (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasExactFields(fields) {
+      return hasRequiredFields(fields) && hasOnlyAllowedFields(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNullableString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isValidUsername(val) {
+      return val is string && val.matches('^[a-z0-9_.]{3,24}$');
+    }
+
+    function isValidPhone(val) {
+      return val is string && val.matches('^[+0-9]{7,20}$');
+    }
+
+    function isValidAvatarColorIndex(val) {
+      return val is int && val >= 0 && val <= 19;
+    }
+
+    function isValidAvatar(val) {
+      return val == null || (val is string && val.size() <= 150000);
+    }
+
+    function linkPath(linkId) {
+      return /databases/$(database)/documents/links/$(linkId);
+    }
+
+    function isAcceptedLinkMember(linkId) {
+      let path = linkPath(linkId);
+      return isAuthenticated() &&
+             exists(path) &&
+             get(path).data.status == 'accepted' &&
+             request.auth.uid in get(path).data.users;
+    }
+
+    function isAcceptedLinkMemberAfter(linkId) {
+      let path = linkPath(linkId);
+      return isAuthenticated() &&
+             existsAfter(path) &&
+             getAfter(path).data.status == 'accepted' &&
+             request.auth.uid in getAfter(path).data.users;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in both create and update rules)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasRequiredFields([
+               'uid', 'name', 'username', 'phone', 'email',
+               'avatarColorIndex', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'uid', 'name', 'username', 'phone', 'email',
+               'avatar', 'avatarColorIndex', 'createdAt', 'updatedAt'
+             ]) &&
+             data.uid is string && data.uid == userId &&
+             isNonEmptyString(data.name, 1, 60) &&
+             isValidUsername(data.username) &&
+             isValidPhone(data.phone) &&
+             isNonEmptyString(data.email, 3, 120) &&
+             (!('avatar' in data) || isValidAvatar(data.avatar)) &&
+             isValidAvatarColorIndex(data.avatarColorIndex) &&
+             data.createdAt is int &&
+             data.updatedAt is int;
+    }
+
+    function isValidUsernameDoc(data, usernameKey) {
+      return hasExactFields([
+               'uid', 'username', 'email', 'phone', 'name', 'avatar', 'avatarColorIndex'
+             ]) &&
+             isValidUsername(usernameKey) &&
+             isNonEmptyString(data.uid, 1, 128) &&
+             data.username is string && data.username == usernameKey &&
+             isNonEmptyString(data.email, 3, 120) &&
+             isValidPhone(data.phone) &&
+             isNonEmptyString(data.name, 1, 60) &&
+             isValidAvatar(data.avatar) &&
+             isValidAvatarColorIndex(data.avatarColorIndex);
+    }
+
+    function isValidPhoneDoc(data, phoneKey) {
+      return hasExactFields([
+               'uid', 'phone', 'email', 'username', 'name', 'avatar', 'avatarColorIndex'
+             ]) &&
+             isValidPhone(phoneKey) &&
+             isNonEmptyString(data.uid, 1, 128) &&
+             data.phone is string && data.phone == phoneKey &&
+             isNonEmptyString(data.email, 3, 120) &&
+             isValidUsername(data.username) &&
+             isNonEmptyString(data.name, 1, 60) &&
+             isValidAvatar(data.avatar) &&
+             isValidAvatarColorIndex(data.avatarColorIndex);
+    }
+
+    function isValidFriend(data, friendId) {
+      return hasExactFields([
+               'id', 'name', 'username', 'phone', 'linkedUid', 'linkId',
+               'linkStatus', 'onHome', 'favorite', 'avatar', 'avatarColorIndex',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == friendId &&
+             isNonEmptyString(data.name, 1, 60) &&
+             isNullableString(data.username, 30) &&
+             isNullableString(data.phone, 25) &&
+             isNullableString(data.linkedUid, 128) &&
+             isNullableString(data.linkId, 260) &&
+             data.linkStatus in ['unlinked', 'pending', 'accepted'] &&
+             data.onHome is bool &&
+             data.favorite is bool &&
+             isValidAvatar(data.avatar) &&
+             isValidAvatarColorIndex(data.avatarColorIndex) &&
+             data.createdAt is int &&
+             data.updatedAt is int;
+    }
+
+    function isValidPrivateEntry(data, entryId) {
+      return hasExactFields([
+               'id', 'friendId', 'type', 'amount', 'note', 'timestamp', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == entryId &&
+             isNonEmptyString(data.friendId, 1, 128) &&
+             data.type in ['receive', 'give', 'settled'] &&
+             isBoundedString(data.note, 200) &&
+             data.timestamp is int &&
+             data.updatedAt is int &&
+             (
+               (data.type == 'settled' && (data.amount == null || data.amount is number)) ||
+               (data.type in ['receive', 'give'] && data.amount is number && data.amount > 0)
+             );
+    }
+
+    function isValidLink(data, linkId) {
+      return hasExactFields([
+               'users', 'profiles', 'requestedBy', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.users is list &&
+             data.users.size() == 2 &&
+             isNonEmptyString(data.users[0], 1, 128) &&
+             isNonEmptyString(data.users[1], 1, 128) &&
+             data.users[0] < data.users[1] &&
+             linkId == data.users[0] + '_' + data.users[1] &&
+             data.profiles is map &&
+             data.profiles.size() <= 10 &&
+             data.requestedBy is string &&
+             data.requestedBy in data.users &&
+             data.status in ['pending', 'accepted'] &&
+             data.createdAt is int &&
+             data.updatedAt is int;
+    }
+
+    function isValidTransaction(data, linkId, txId, linkData) {
+      return hasExactFields([
+               'id', 'linkId', 'creditorId', 'debtorId', 'type',
+               'amount', 'note', 'createdBy', 'timestamp', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == txId &&
+             data.linkId is string && data.linkId == linkId &&
+             isBoundedString(data.note, 200) &&
+             data.createdBy is string &&
+             data.createdBy in linkData.users &&
+             data.timestamp is int &&
+             data.updatedAt is int &&
+             (
+               (
+                 data.type == 'entry' &&
+                 data.creditorId is string &&
+                 data.debtorId is string &&
+                 data.creditorId in linkData.users &&
+                 data.debtorId in linkData.users &&
+                 data.creditorId != data.debtorId &&
+                 data.amount is number &&
+                 data.amount > 0
+               ) ||
+               (
+                 data.type == 'settled' &&
+                 data.creditorId == null &&
+                 data.debtorId == null &&
+                 (data.amount == null || data.amount is number)
+               )
+             );
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Private user profile document (contains PII: email, phone)
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       uidUnchanged() &&
+                       isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                       uidNotModified() &&
+                       isValidUser(request.resource.data, userId) &&
+                       areImmutableFieldsUnchanged(['uid', 'email', 'username', 'phone', 'createdAt']);
+      allow delete: if false;
+
+      // 4. User's personal friends list
+      match /friends/{friendId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidFriend(request.resource.data, friendId);
+        allow update: if isOwner(userId) &&
+                         isValidFriend(request.resource.data, friendId) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+      }
+
+      // 5. Private ledger entries for unlinked or pending-link friends
+      match /privateEntries/{entryId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidPrivateEntry(request.resource.data, entryId);
+        allow update: if isOwner(userId) &&
+                         isValidPrivateEntry(request.resource.data, entryId) &&
+                         areImmutableFieldsUnchanged(['id']);
+      }
+    }
+
+    // 2. Exact-match username lookup (login resolution, availability, friend search)
+    match /usernames/{usernameKey} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       uidUnchanged() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       isValidUsernameDoc(request.resource.data, usernameKey);
+      allow update: if isDocOwner() &&
+                       uidNotModified() &&
+                       isValidUsernameDoc(request.resource.data, usernameKey) &&
+                       areImmutableFieldsUnchanged(['uid', 'username', 'email', 'phone']);
+      allow delete: if false;
+    }
+
+    // 3. Exact-match phone lookup (login resolution, availability, friend search)
+    match /phones/{phoneKey} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       uidUnchanged() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       isValidPhoneDoc(request.resource.data, phoneKey);
+      allow update: if isDocOwner() &&
+                       uidNotModified() &&
+                       isValidPhoneDoc(request.resource.data, phoneKey) &&
+                       areImmutableFieldsUnchanged(['uid', 'phone', 'email', 'username']);
+      allow delete: if false;
+    }
+
+    // 6. Canonical sorted pair link (`userA_userB`)
+    match /links/{linkId} {
+      allow get: if isAuthenticated() &&
+                    (
+                      (
+                        resource == null &&
+                        (
+                          linkId.matches('^' + request.auth.uid + '_.+$') ||
+                          linkId.matches('^.+_' + request.auth.uid + '$')
+                        )
+                      ) ||
+                      (
+                        resource != null &&
+                        request.auth.uid in resource.data.users
+                      )
+                    );
+      allow list: if isAuthenticated() &&
+                     request.auth.uid in resource.data.users;
+      allow create: if isAuthenticated() &&
+                       isValidLink(request.resource.data, linkId) &&
+                       request.auth.uid in request.resource.data.users &&
+                       request.resource.data.requestedBy == request.auth.uid &&
+                       request.resource.data.status == 'pending';
+      allow update: if isAuthenticated() &&
+                       request.auth.uid in resource.data.users &&
+                       isValidLink(request.resource.data, linkId) &&
+                       areImmutableFieldsUnchanged(['users', 'requestedBy', 'createdAt']) &&
+                       (
+                         request.resource.data.status == resource.data.status ||
+                         (
+                           resource.data.status == 'pending' &&
+                           request.resource.data.status == 'accepted' &&
+                           request.auth.uid != resource.data.requestedBy
+                         )
+                       );
+      allow delete: if isAuthenticated() &&
+                       resource != null &&
+                       request.auth.uid in resource.data.users;
+
+      // 7. Shared ledger transactions for an accepted link
+      match /transactions/{txId} {
+        allow read, delete: if isAcceptedLinkMember(linkId);
+        allow create: if isAcceptedLinkMemberAfter(linkId) &&
+                         request.resource.data.createdBy == request.auth.uid &&
+                         isValidTransaction(
+                           request.resource.data,
+                           linkId,
+                           txId,
+                           getAfter(linkPath(linkId)).data
+                         );
+        allow update: if isAcceptedLinkMember(linkId) &&
+                         isValidTransaction(
+                           request.resource.data,
+                           linkId,
+                           txId,
+                           get(linkPath(linkId)).data
+                         ) &&
+                         areImmutableFieldsUnchanged(['id', 'linkId', 'createdBy', 'timestamp']);
+      }
+    }
+
+    // 8. Explicit catch-all deny rule
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
