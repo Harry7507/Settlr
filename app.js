@@ -46,6 +46,8 @@ const navFriendsBadge = document.querySelector("#nav-friends-badge");
 const navHistory = document.querySelector("#nav-history");
 const settingsTrigger = document.querySelector("#settings-trigger");
 
+const mobileBottomNav = document.querySelector("#mobile-bottom-nav");
+const mobileNavPill = document.querySelector("#mobile-nav-pill");
 const mobileNavHome = document.querySelector("#mobile-nav-home");
 const mobileNavFriends = document.querySelector("#mobile-nav-friends");
 const mobileFriendsBadge = document.querySelector("#mobile-friends-badge");
@@ -57,6 +59,10 @@ const settingsClose = document.querySelector("#settings-close");
 const darkModeToggle = document.querySelector("#dark-mode-toggle");
 const settingsAccountDesc = document.querySelector("#settings-account-desc");
 const settingsAccountBtn = document.querySelector("#settings-account-btn");
+const settingsView = document.querySelector("#settings-view");
+const pageDarkModeToggle = document.querySelector("#page-dark-mode-toggle");
+const pageSettingsAccountDesc = document.querySelector("#page-settings-account-desc");
+const pageSettingsAccountBtn = document.querySelector("#page-settings-account-btn");
 
 const accountTrigger = document.querySelector("#account-trigger");
 const accountPillAvatar = document.querySelector("#account-pill-avatar");
@@ -65,8 +71,10 @@ const authBanner = document.querySelector("#auth-banner");
 const authBannerBtn = document.querySelector("#auth-banner-btn");
 
 const personSearchInput = document.querySelector("#person-search");
+const mobileSearchBar = document.querySelector("#mobile-search-bar");
 const mobileSearchInput = document.querySelector("#mobile-search-input");
 
+const homeView = document.querySelector("#home-view");
 const emptyState = document.querySelector("#empty-state");
 const peopleWorkspace = document.querySelector("#people-workspace");
 const totalReceiveEl = document.querySelector("#total-receive");
@@ -785,28 +793,68 @@ function registerModal({ backdrop, closeButtons, focusOnOpen, returnFocusTo }) {
   if (!backdrop) return { open: () => {}, close: () => {} };
 
   let lastTrigger = null;
+  let closeTimer = null;
+  let isOpen = false;
+  const dialog = backdrop.querySelector(".modal-dialog");
+  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const entry = { backdrop, close: null };
 
+  const finalizeClose = () => {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    if (isOpen) return;
+    backdrop.hidden = true;
+    backdrop.style.removeProperty("z-index");
+    const target = returnFocusTo?.() || lastTrigger;
+    if (target && typeof target.focus === "function" && document.contains(target)) {
+      target.focus();
+    }
+  };
+
   const open = (trigger = null) => {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    isOpen = true;
     lastTrigger = trigger || document.activeElement;
     const existingIdx = openModalStack.indexOf(entry);
     if (existingIdx !== -1) openModalStack.splice(existingIdx, 1);
     openModalStack.push(entry);
     backdrop.style.zIndex = String(300 + openModalStack.length);
+    backdrop.classList.remove("is-open");
     backdrop.hidden = false;
+    void backdrop.offsetWidth;
+    backdrop.classList.add("is-open");
     focusOnOpen?.()?.focus();
   };
 
   const close = () => {
-    if (backdrop.hidden) return;
-    backdrop.hidden = true;
-    backdrop.style.removeProperty("z-index");
+    if (!isOpen && backdrop.hidden) return;
+    if (!isOpen) return;
+    isOpen = false;
     const idx = openModalStack.indexOf(entry);
     if (idx !== -1) openModalStack.splice(idx, 1);
-    const target = returnFocusTo?.() || lastTrigger;
-    if (target && typeof target.focus === "function" && document.contains(target)) {
-      target.focus();
+    backdrop.style.zIndex = "299";
+    backdrop.classList.remove("is-open");
+
+    if (reducedMotionQuery.matches || !dialog) {
+      finalizeClose();
+      return;
     }
+
+    const onTransitionEnd = (event) => {
+      if (event.target !== dialog || event.propertyName !== "transform") return;
+      dialog.removeEventListener("transitionend", onTransitionEnd);
+      finalizeClose();
+    };
+    dialog.addEventListener("transitionend", onTransitionEnd);
+    closeTimer = setTimeout(() => {
+      dialog.removeEventListener("transitionend", onTransitionEnd);
+      finalizeClose();
+    }, 360);
   };
 
   entry.close = close;
@@ -923,17 +971,19 @@ function applyTheme(isDark) {
     localStorage.setItem(STORAGE_KEY_THEME, "light");
     themeColorMeta?.setAttribute("content", "#f0f0f0");
   }
-  darkModeToggle?.setAttribute("aria-checked", String(isDark));
+  const themeToggles = [darkModeToggle, pageDarkModeToggle].filter(Boolean);
+  themeToggles.forEach((toggle) => toggle.setAttribute("aria-checked", String(isDark)));
 }
 
-if (darkModeToggle) {
-  const initialDark = document.documentElement.getAttribute("data-theme") === "dark";
-  darkModeToggle.setAttribute("aria-checked", String(initialDark));
-  darkModeToggle.addEventListener("click", () => {
+const themeToggles = [darkModeToggle, pageDarkModeToggle].filter(Boolean);
+const initialDark = document.documentElement.getAttribute("data-theme") === "dark";
+themeToggles.forEach((toggle) => {
+  toggle.setAttribute("aria-checked", String(initialDark));
+  toggle.addEventListener("click", () => {
     const isCurrentlyDark = document.documentElement.getAttribute("data-theme") === "dark";
     applyTheme(!isCurrentlyDark);
   });
-}
+});
 
 // ===============================================================
 // Auth UI (Login + 2-Step Signup + Profile)
@@ -943,7 +993,7 @@ function updateAuthUI() {
   const signedIn = isCloudMode();
 
   if (authBanner) {
-    authBanner.hidden = signedIn;
+    authBanner.hidden = signedIn || activeView === "settings";
   }
 
   if (accountPillLabel) {
@@ -962,14 +1012,17 @@ function updateAuthUI() {
     }
   }
 
-  if (settingsAccountDesc) {
-    settingsAccountDesc.textContent = signedIn
-      ? `Signed in as @${currentUserProfile.username}`
-      : "Local mode (not signed in)";
-  }
-  if (settingsAccountBtn) {
-    settingsAccountBtn.textContent = signedIn ? "Account" : "Log in";
-  }
+  const accountSummary = signedIn
+    ? `Signed in as @${currentUserProfile.username}`
+    : "Local mode (not signed in)";
+  const accountLabel = signedIn ? "Account" : "Log in";
+
+  [settingsAccountDesc, pageSettingsAccountDesc].forEach((el) => {
+    if (el) el.textContent = accountSummary;
+  });
+  [settingsAccountBtn, pageSettingsAccountBtn].forEach((el) => {
+    if (el) el.textContent = accountLabel;
+  });
 
   const incomingCount = getIncomingLinkRequests().length;
   if (navFriendsBadge) {
@@ -1042,9 +1095,11 @@ function openAuthModal(mode = "login", trigger = null) {
 
 accountTrigger?.addEventListener("click", () => openAuthModal("login", accountTrigger));
 authBannerBtn?.addEventListener("click", () => openAuthModal("login", authBannerBtn));
-settingsAccountBtn?.addEventListener("click", () => {
-  settingsModal.close();
-  openAuthModal("login", settingsAccountBtn);
+[settingsAccountBtn, pageSettingsAccountBtn].forEach((btn) => {
+  btn?.addEventListener("click", () => {
+    settingsModal.close();
+    openAuthModal("login", btn);
+  });
 });
 
 authTabLogin?.addEventListener("click", () => setAuthMode("login"));
@@ -3061,9 +3116,83 @@ clearHistoryBtn?.addEventListener("click", (event) => {
 // View Switching & Search
 // ===============================================================
 
+const VIEW_ORDER = ["home", "friends", "history", "settings"];
+
+function getViewContainers() {
+  return {
+    home: homeView,
+    friends: friendsView,
+    history: historyView,
+    settings: settingsView,
+  };
+}
+
+function updateMobileNavPill(animate = true) {
+  if (!mobileBottomNav || !mobileNavPill || mobileBottomNav.clientWidth === 0) return;
+
+  const cs = getComputedStyle(mobileBottomNav);
+  const padLeft = parseFloat(cs.paddingLeft) || 0;
+  const padRight = parseFloat(cs.paddingRight) || 0;
+  const gap = parseFloat(cs.columnGap || cs.gap) || 0;
+  const sampleBtn = mobileNavHome || mobileNavFriends || mobileNavHistory || mobileNavSettings;
+  const btnCs = sampleBtn ? getComputedStyle(sampleBtn) : null;
+  const btnBase = btnCs ? (parseFloat(btnCs.paddingLeft) || 0) + (parseFloat(btnCs.paddingRight) || 0) : 0;
+
+  const activeIdx = Math.max(0, VIEW_ORDER.indexOf(activeView));
+  const trackWidth = mobileBottomNav.clientWidth - padLeft - padRight - gap * (VIEW_ORDER.length - 1);
+  const ACTIVE_WEIGHT = 2.45;
+  const TOTAL_WEIGHT = VIEW_ORDER.length - 1 + ACTIVE_WEIGHT;
+  const freeSpace = Math.max(0, trackWidth - btnBase * VIEW_ORDER.length);
+  const unit = freeSpace / TOTAL_WEIGHT;
+  const inactiveWidth = btnBase + unit;
+  const targetLeft = activeIdx * (inactiveWidth + gap);
+  const targetWidth = btnBase + ACTIVE_WEIGHT * unit;
+
+  if (!animate) {
+    mobileNavPill.style.transition = "none";
+  }
+  mobileNavPill.style.width = `${targetWidth}px`;
+  mobileNavPill.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
+  if (!animate) {
+    void mobileNavPill.offsetWidth;
+    mobileNavPill.style.removeProperty("transition");
+  }
+}
+
+function animateViewTransition(prevView, nextView) {
+  if (prevView === nextView) return;
+  const prevIdx = VIEW_ORDER.indexOf(prevView);
+  const nextIdx = VIEW_ORDER.indexOf(nextView);
+  const containers = getViewContainers();
+  const targetEl = containers[nextView];
+  if (!targetEl || prevIdx === -1 || nextIdx === -1) return;
+
+  Object.values(containers).forEach((el) => {
+    el?.classList.remove("is-entering-right", "is-entering-left");
+  });
+  void targetEl.offsetWidth;
+  targetEl.classList.add(nextIdx > prevIdx ? "is-entering-right" : "is-entering-left");
+}
+
+Object.values(getViewContainers()).forEach((el) => {
+  el?.addEventListener("animationend", () => {
+    el.classList.remove("is-entering-right", "is-entering-left");
+  });
+});
+
+if (mobileBottomNav && typeof ResizeObserver !== "undefined") {
+  const navResizeObserver = new ResizeObserver(() => updateMobileNavPill(false));
+  navResizeObserver.observe(mobileBottomNav);
+}
+
 function renderCurrentView() {
+  const isSettings = activeView === "settings";
+  if (homeView) homeView.hidden = activeView !== "home";
   if (friendsView) friendsView.hidden = activeView !== "friends";
   if (historyView) historyView.hidden = activeView !== "history";
+  if (settingsView) settingsView.hidden = !isSettings;
+  if (mobileSearchBar) mobileSearchBar.hidden = isSettings;
+  if (authBanner) authBanner.hidden = isCloudMode() || isSettings;
 
   if (activeView === "friends") {
     if (emptyState) emptyState.hidden = true;
@@ -3073,17 +3202,22 @@ function renderCurrentView() {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
     renderHistory();
+  } else if (isSettings) {
+    if (emptyState) emptyState.hidden = true;
+    if (peopleWorkspace) peopleWorkspace.hidden = true;
   } else {
     renderPeople();
   }
 }
 
 function setActiveView(view) {
+  const prevView = activeView;
   activeView = view;
 
   const isHome = view === "home";
   const isFriends = view === "friends";
   const isHistory = view === "history";
+  const isSettings = view === "settings";
 
   navHome?.classList.toggle("is-active", isHome);
   navFriends?.classList.toggle("is-active", isFriends);
@@ -3092,10 +3226,17 @@ function setActiveView(view) {
   mobileNavHome?.classList.toggle("is-active", isHome);
   mobileNavFriends?.classList.toggle("is-active", isFriends);
   mobileNavHistory?.classList.toggle("is-active", isHistory);
+  mobileNavSettings?.classList.toggle("is-active", isSettings);
 
-  [navHome, navFriends, navHistory, mobileNavHome, mobileNavFriends, mobileNavHistory].forEach(
-    (el) => el?.removeAttribute("aria-current")
-  );
+  [
+    navHome,
+    navFriends,
+    navHistory,
+    mobileNavHome,
+    mobileNavFriends,
+    mobileNavHistory,
+    mobileNavSettings,
+  ].forEach((el) => el?.removeAttribute("aria-current"));
   if (isHome) {
     navHome?.setAttribute("aria-current", "page");
     mobileNavHome?.setAttribute("aria-current", "page");
@@ -3105,9 +3246,13 @@ function setActiveView(view) {
   } else if (isHistory) {
     navHistory?.setAttribute("aria-current", "page");
     mobileNavHistory?.setAttribute("aria-current", "page");
+  } else if (isSettings) {
+    mobileNavSettings?.setAttribute("aria-current", "page");
   }
 
   renderCurrentView();
+  animateViewTransition(prevView, view);
+  updateMobileNavPill(true);
 }
 
 navHome?.addEventListener("click", (e) => {
@@ -3127,10 +3272,20 @@ brandLink?.addEventListener("click", (e) => {
   setActiveView("home");
 });
 
+const mobileNavMediaQuery = window.matchMedia("(max-width: 640px)");
+mobileNavMediaQuery.addEventListener("change", (event) => {
+  if (!event.matches && activeView === "settings") {
+    setActiveView("home");
+  } else if (event.matches && settingsBackdrop && !settingsBackdrop.hidden) {
+    settingsModal.close();
+    setActiveView("settings");
+  }
+});
+
 mobileNavHome?.addEventListener("click", () => setActiveView("home"));
 mobileNavFriends?.addEventListener("click", () => setActiveView("friends"));
 mobileNavHistory?.addEventListener("click", () => setActiveView("history"));
-mobileNavSettings?.addEventListener("click", () => settingsModal.open(mobileNavSettings));
+mobileNavSettings?.addEventListener("click", () => setActiveView("settings"));
 settingsTrigger?.addEventListener("click", () => settingsModal.open(settingsTrigger));
 
 function syncSearchInputs(value, source) {
@@ -3150,6 +3305,7 @@ mobileSearchInput?.addEventListener("input", (e) => syncSearchInputs(e.target.va
 syncLocalDirectory();
 updateAuthUI();
 renderCurrentView();
+updateMobileNavPill(false);
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {

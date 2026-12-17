@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Settlr — Track Money to Receive &amp; Give</title>
+  <title>Settlr</title>
   <meta name="description" content="Track who owes you and whom you owe in one place." />
   <meta name="theme-color" content="#f0f0f0" id="theme-color-meta" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -137,7 +137,8 @@
         <button type="button" class="btn-link-accent" id="auth-banner-btn">Log in / Sign up</button>
       </div>
 
-      <div class="main-empty" id="empty-state">
+      <div class="home-view" id="home-view">
+        <div class="main-empty" id="empty-state">
         <p class="empty-state-text">Track who owes you and whom you owe in one place.</p>
         <button type="button" class="btn-add-people" id="add-people-empty-btn">
           <span class="btn-add-people-aura" aria-hidden="true"></span>
@@ -186,6 +187,7 @@
 
         <div class="people-grid" id="people-grid"></div>
         <p class="search-empty" id="search-empty" hidden>No matching person found.</p>
+        </div>
       </div>
 
       <div class="friends-view" id="friends-view" hidden>
@@ -227,66 +229,123 @@
         <div class="history-list" id="history-list"></div>
         <p class="search-empty" id="history-empty" hidden>No transaction history yet.</p>
       </div>
+
+      <div class="settings-view" id="settings-view" hidden>
+        <div class="main-toolbar">
+          <div class="toolbar-heading">
+            <h1 class="section-title">Settings</h1>
+          </div>
+        </div>
+
+        <div class="settings-page-list">
+          <section class="settings-page-section" aria-labelledby="settings-appearance-heading">
+            <h2 class="settings-page-heading" id="settings-appearance-heading">Appearance</h2>
+            <div class="settings-page-row">
+              <div class="settings-item-info">
+                <span class="settings-item-label" id="page-dark-mode-label">Dark Mode</span>
+                <span class="settings-item-desc">Switch page appearance</span>
+              </div>
+              <button
+                type="button"
+                class="theme-switch"
+                id="page-dark-mode-toggle"
+                role="switch"
+                aria-checked="false"
+                aria-labelledby="page-dark-mode-label"
+              >
+                <span class="theme-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-page-section" aria-labelledby="settings-account-heading">
+            <h2 class="settings-page-heading" id="settings-account-heading">Account</h2>
+            <div class="settings-page-row">
+              <div class="settings-item-info">
+                <span class="settings-item-label">Settlr Account</span>
+                <span class="settings-item-desc" id="page-settings-account-desc">
+                  Local mode (not signed in)
+                </span>
+              </div>
+              <button
+                type="button"
+                class="btn-secondary btn-compact"
+                id="page-settings-account-btn"
+              >
+                Log in
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   </main>
 
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
-    <button type="button" class="mobile-nav-item is-active" id="mobile-nav-home" aria-current="page">
+    <span class="mobile-nav-pill" id="mobile-nav-pill" aria-hidden="true"></span>
+
+    <button
+      type="button"
+      class="mobile-nav-item is-active"
+      id="mobile-nav-home"
+      aria-label="Home"
+      aria-current="page"
+    >
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
           d="M3 10.5L12 3L21 10.5V20C21 20.55 20.55 21 20 21H15V14.5H9V21H4C3.45 21 3 20.55 3 20V10.5Z"
           stroke="currentColor"
-          stroke-width="1.9"
+          stroke-width="2"
           stroke-linejoin="round"
         />
       </svg>
-      <span>Home</span>
+      <span class="mobile-nav-label">Home</span>
     </button>
 
-    <button type="button" class="mobile-nav-item" id="mobile-nav-friends">
+    <button type="button" class="mobile-nav-item" id="mobile-nav-friends" aria-label="Friends">
       <span class="mobile-nav-icon-wrap">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
             d="M16 19C16 16.5 13.3 15 10 15C6.7 15 4 16.5 4 19M17.5 14.2C19.3 14.6 20.5 15.8 20.5 17.5M14.5 5.2C15.9 5.7 16.8 7 16.8 8.5C16.8 10 15.9 11.3 14.5 11.8M10 11.8C11.9 11.8 13.4 10.3 13.4 8.4C13.4 6.5 11.9 5 10 5C8.1 5 6.6 6.5 6.6 8.4C6.6 10.3 8.1 11.8 10 11.8Z"
             stroke="currentColor"
-            stroke-width="1.9"
+            stroke-width="2"
             stroke-linecap="round"
           />
         </svg>
         <span class="mobile-nav-dot" id="mobile-friends-badge" hidden></span>
       </span>
-      <span>Friends</span>
+      <span class="mobile-nav-label">Friends</span>
     </button>
 
-    <button type="button" class="mobile-nav-item" id="mobile-nav-history">
+    <button type="button" class="mobile-nav-item" id="mobile-nav-history" aria-label="History">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
           d="M12 8V12L14.8 14.2M3.5 12C3.5 7.3 7.3 3.5 12 3.5C16.7 3.5 20.5 7.3 20.5 12C20.5 16.7 16.7 20.5 12 20.5C8.7 20.5 5.9 18.6 4.5 15.8"
           stroke="currentColor"
-          stroke-width="1.9"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
         />
       </svg>
-      <span>History</span>
+      <span class="mobile-nav-label">History</span>
     </button>
 
-    <button type="button" class="mobile-nav-item" id="mobile-nav-settings">
+    <button type="button" class="mobile-nav-item" id="mobile-nav-settings" aria-label="Settings">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
           d="M12 15C13.66 15 15 13.66 15 12C15 10.34 13.66 9 12 9C10.34 9 9 10.34 9 12C9 13.66 10.34 15 12 15Z"
           stroke="currentColor"
-          stroke-width="1.9"
+          stroke-width="2"
         />
         <path
           d="M19.4 15A1.65 1.65 0 0 0 19.73 16.82L19.79 16.88A2 2 0 1 1 16.96 19.71L16.9 19.65A1.65 1.65 0 0 0 15.08 19.32A1.65 1.65 0 0 0 14.08 20.83V21A2 2 0 1 1 10.08 21V20.91A1.65 1.65 0 0 0 9 19.4A1.65 1.65 0 0 0 7.18 19.73L7.12 19.79A2 2 0 1 1 4.29 16.96L4.35 16.9A1.65 1.65 0 0 0 4.68 15.08A1.65 1.65 0 0 0 3.17 14.08H3A2 2 0 1 1 3 10.08H3.09A1.65 1.65 0 0 0 4.6 9A1.65 1.65 0 0 0 4.27 7.18L4.21 7.12A2 2 0 1 1 7.04 4.29L7.1 4.35A1.65 1.65 0 0 0 8.92 4.68H9A1.65 1.65 0 0 0 10 3.17V3A2 2 0 1 1 14 3V3.09A1.65 1.65 0 0 0 15 4.6A1.65 1.65 0 0 0 16.82 4.27L16.88 4.21A2 2 0 1 1 19.71 7.04L19.65 7.1A1.65 1.65 0 0 0 19.32 8.92V9A1.65 1.65 0 0 0 20.83 10H21A2 2 0 1 1 21 14H20.91A1.65 1.65 0 0 0 19.4 15Z"
           stroke="currentColor"
-          stroke-width="1.6"
+          stroke-width="1.75"
           stroke-linecap="round"
           stroke-linejoin="round"
         />
       </svg>
-      <span>Settings</span>
+      <span class="mobile-nav-label">Settings</span>
     </button>
   </nav>
 
