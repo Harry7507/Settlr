@@ -31,7 +31,16 @@ import {
   updateLinkTransactionDoc,
   deleteLinkTransactionDoc,
   clearLinkTransactions,
-} from "./firebase-service.js";
+  FIREBASE_INFO,
+  DEFAULT_APP_CONFIG,
+  subscribeUserProfile,
+  subscribeAdminRecord,
+  subscribeAppConfig,
+  saveAppConfig,
+  fetchAdminInsiderSnapshot,
+  adminCleanupUserDocs,
+  adminDeleteLinkAndTransactions,
+} from "./firebase-service.js?v=11";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -59,14 +68,21 @@ const settingsClose = document.querySelector("#settings-close");
 const darkModeToggle = document.querySelector("#dark-mode-toggle");
 const settingsAccountDesc = document.querySelector("#settings-account-desc");
 const settingsAccountBtn = document.querySelector("#settings-account-btn");
+const settingsAdminRow = document.querySelector("#settings-admin-row");
+const settingsAdminBtn = document.querySelector("#settings-admin-btn");
 const settingsView = document.querySelector("#settings-view");
 const pageDarkModeToggle = document.querySelector("#page-dark-mode-toggle");
 const pageSettingsAccountDesc = document.querySelector("#page-settings-account-desc");
 const pageSettingsAccountBtn = document.querySelector("#page-settings-account-btn");
+const pageSettingsAdminSection = document.querySelector("#page-settings-admin-section");
+const pageSettingsAdminBtn = document.querySelector("#page-settings-admin-btn");
 
 const accountTrigger = document.querySelector("#account-trigger");
 const accountPillAvatar = document.querySelector("#account-pill-avatar");
 const accountPillLabel = document.querySelector("#account-pill-label");
+const accountAdminBadge = document.querySelector("#account-admin-badge");
+const appConfigBanner = document.querySelector("#app-config-banner");
+const appConfigBannerText = document.querySelector("#app-config-banner-text");
 const authBanner = document.querySelector("#auth-banner");
 const authBannerBtn = document.querySelector("#auth-banner-btn");
 
@@ -192,8 +208,45 @@ const profileNameVal = document.querySelector("#profile-name-val");
 const profileUsernameVal = document.querySelector("#profile-username-val");
 const profilePhoneVal = document.querySelector("#profile-phone-val");
 const profileEmailVal = document.querySelector("#profile-email-val");
+const profileRoleRow = document.querySelector("#profile-role-row");
+const profileAdminBadge = document.querySelector("#profile-admin-badge");
+const profileOpenAdminBtn = document.querySelector("#profile-open-admin-btn");
 const logoutBtn = document.querySelector("#logout-btn");
 const profileDoneBtn = document.querySelector("#profile-done-btn");
+
+// Admin & Insider Console Modal
+const adminBackdrop = document.querySelector("#admin-backdrop");
+const adminClose = document.querySelector("#admin-close");
+const adminDoneBtn = document.querySelector("#admin-done-btn");
+const adminTabOverview = document.querySelector("#admin-tab-overview");
+const adminTabUsers = document.querySelector("#admin-tab-users");
+const adminTabControls = document.querySelector("#admin-tab-controls");
+const adminPanelOverview = document.querySelector("#admin-panel-overview");
+const adminPanelUsers = document.querySelector("#admin-panel-users");
+const adminPanelControls = document.querySelector("#admin-panel-controls");
+const adminStatUsers = document.querySelector("#admin-stat-users");
+const adminStatLinks = document.querySelector("#admin-stat-links");
+const adminStatTxs = document.querySelector("#admin-stat-txs");
+const adminStatDb = document.querySelector("#admin-stat-db");
+const adminRecordBadge = document.querySelector("#admin-record-badge");
+const adminInfoName = document.querySelector("#admin-info-name");
+const adminInfoUsername = document.querySelector("#admin-info-username");
+const adminInfoUid = document.querySelector("#admin-info-uid");
+const adminInfoPath = document.querySelector("#admin-info-path");
+const adminRefreshBtn = document.querySelector("#admin-refresh-btn");
+const adminExportBtn = document.querySelector("#admin-export-btn");
+const adminUsersCount = document.querySelector("#admin-users-count");
+const adminUsersList = document.querySelector("#admin-users-list");
+const adminLinksCount = document.querySelector("#admin-links-count");
+const adminLinksList = document.querySelector("#admin-links-list");
+const adminBannerToggle = document.querySelector("#admin-banner-toggle");
+const adminBannerInput = document.querySelector("#admin-banner-input");
+const adminSignupsToggle = document.querySelector("#admin-signups-toggle");
+const adminLinkingToggle = document.querySelector("#admin-linking-toggle");
+const adminOverlayToggle = document.querySelector("#admin-overlay-toggle");
+const adminControlsStatus = document.querySelector("#admin-controls-status");
+const adminControlsSave = document.querySelector("#admin-controls-save");
+const adminFetchStatus = document.querySelector("#admin-fetch-status");
 
 // Transaction Modal
 const txBackdrop = document.querySelector("#tx-backdrop");
@@ -244,6 +297,10 @@ let localHistoryEntries = loadLocalHistory();
 
 // Cloud State (used when signed in)
 let currentUserProfile = null;
+let adminRecord = null;
+let appConfig = { ...DEFAULT_APP_CONFIG };
+let adminSnapshot = null;
+let adminActiveTab = "overview";
 let cloudFriends = [];
 let cloudPrivateEntries = [];
 let cloudLinks = [];
@@ -929,6 +986,12 @@ const rowActionModal = registerModal({
     rowActionEdit && !rowActionEdit.hidden ? rowActionEdit : rowActionDelete,
 });
 
+const adminModal = registerModal({
+  backdrop: adminBackdrop,
+  closeButtons: [adminClose, adminDoneBtn],
+  focusOnOpen: () => adminTabOverview,
+});
+
 function closeActiveSwipe() {
   activeSwipeState?.setOpen(false);
 }
@@ -989,8 +1052,40 @@ themeToggles.forEach((toggle) => {
 // Auth UI (Login + 2-Step Signup + Profile)
 // ===============================================================
 
+function isAdminUser() {
+  return Boolean(isCloudMode() && adminRecord && adminRecord.enabled === true);
+}
+
+function getEffectiveUserProfile() {
+  if (!currentUserProfile) return null;
+  if (!isAdminUser()) return currentUserProfile;
+  return {
+    ...currentUserProfile,
+    name:
+      typeof adminRecord.name === "string" && adminRecord.name.trim()
+        ? adminRecord.name.trim()
+        : currentUserProfile.name,
+    username:
+      typeof adminRecord.username === "string" && adminRecord.username.trim()
+        ? normalizeUsername(adminRecord.username)
+        : currentUserProfile.username,
+    badge:
+      typeof adminRecord.badge === "string" && adminRecord.badge.trim()
+        ? adminRecord.badge.trim()
+        : "Admin",
+  };
+}
+
 function updateAuthUI() {
   const signedIn = isCloudMode();
+  const effectiveProfile = getEffectiveUserProfile();
+  const isAdmin = isAdminUser();
+
+  if (appConfigBanner && appConfigBannerText) {
+    const showGlobalBanner = Boolean(appConfig.bannerEnabled && appConfig.bannerText);
+    appConfigBanner.hidden = !showGlobalBanner;
+    appConfigBannerText.textContent = showGlobalBanner ? appConfig.bannerText : "";
+  }
 
   if (authBanner) {
     authBanner.hidden = signedIn || activeView === "settings";
@@ -998,14 +1093,19 @@ function updateAuthUI() {
 
   if (accountPillLabel) {
     accountPillLabel.textContent = signedIn
-      ? `@${currentUserProfile.username}`
+      ? `@${effectiveProfile.username}`
       : "Log in";
+  }
+
+  if (accountAdminBadge) {
+    accountAdminBadge.hidden = !isAdmin;
+    if (isAdmin) accountAdminBadge.textContent = effectiveProfile.badge || "Admin";
   }
 
   if (accountPillAvatar) {
     if (signedIn) {
       accountPillAvatar.hidden = false;
-      renderAvatarContent(accountPillAvatar, currentUserProfile);
+      renderAvatarContent(accountPillAvatar, effectiveProfile);
     } else {
       accountPillAvatar.hidden = true;
       accountPillAvatar.innerHTML = "";
@@ -1013,7 +1113,7 @@ function updateAuthUI() {
   }
 
   const accountSummary = signedIn
-    ? `Signed in as @${currentUserProfile.username}`
+    ? `Signed in as @${effectiveProfile.username}`
     : "Local mode (not signed in)";
   const accountLabel = signedIn ? "Account" : "Log in";
 
@@ -1023,6 +1123,9 @@ function updateAuthUI() {
   [settingsAccountBtn, pageSettingsAccountBtn].forEach((el) => {
     if (el) el.textContent = accountLabel;
   });
+
+  if (settingsAdminRow) settingsAdminRow.hidden = !isAdmin;
+  if (pageSettingsAdminSection) pageSettingsAdminSection.hidden = !isAdmin;
 
   const incomingCount = getIncomingLinkRequests().length;
   if (navFriendsBadge) {
@@ -1070,16 +1173,27 @@ function setSignupStep(step) {
 
 function openAuthModal(mode = "login", trigger = null) {
   if (isCloudMode()) {
+    const effective = getEffectiveUserProfile();
+    const isAdmin = isAdminUser();
     if (authGuestView) authGuestView.hidden = true;
     if (authProfileView) authProfileView.hidden = false;
     if (authModalTitle) authModalTitle.textContent = "Your Account";
-    if (authModalSubtitle) authModalSubtitle.textContent = "Profile & linked identity";
-    renderAvatarContent(profileAvatarPreview, currentUserProfile);
-    if (profileAvatarRemove) profileAvatarRemove.hidden = !currentUserProfile.avatar;
-    if (profileNameVal) profileNameVal.textContent = currentUserProfile.name;
-    if (profileUsernameVal) profileUsernameVal.textContent = `@${currentUserProfile.username}`;
-    if (profilePhoneVal) profilePhoneVal.textContent = currentUserProfile.phone;
-    if (profileEmailVal) profileEmailVal.textContent = currentUserProfile.email;
+    if (authModalSubtitle) {
+      authModalSubtitle.textContent = isAdmin
+        ? "Admin ID · Firebase managed"
+        : "Profile & linked identity";
+    }
+    renderAvatarContent(profileAvatarPreview, effective);
+    if (profileAvatarRemove) profileAvatarRemove.hidden = !effective.avatar;
+    if (profileNameVal) profileNameVal.textContent = effective.name;
+    if (profileUsernameVal) profileUsernameVal.textContent = `@${effective.username}`;
+    if (profilePhoneVal) profilePhoneVal.textContent = effective.phone;
+    if (profileEmailVal) profileEmailVal.textContent = effective.email;
+    if (profileRoleRow) profileRoleRow.hidden = !isAdmin;
+    if (profileAdminBadge && isAdmin) {
+      profileAdminBadge.textContent = `${effective.badge || "Admin"} (Full Access)`;
+    }
+    if (profileOpenAdminBtn) profileOpenAdminBtn.hidden = !isAdmin;
   } else {
     if (authGuestView) authGuestView.hidden = false;
     if (authProfileView) authProfileView.hidden = true;
@@ -1152,6 +1266,10 @@ signupNextBtn?.addEventListener("click", async () => {
 
   if (!name) {
     showError(signupStep1Error, "Please enter your full name.", signupName);
+    return;
+  }
+  if (appConfig.allowNewSignups === false) {
+    showError(signupStep1Error, "New signups are currently paused by the admin.");
     return;
   }
   const normalizedPhone = normalizePhone(rawPhone);
@@ -1324,6 +1442,8 @@ function teardownCloudSubscriptions() {
   cloudFriends = [];
   cloudPrivateEntries = [];
   cloudLinks = [];
+  adminRecord = null;
+  adminSnapshot = null;
 }
 
 function syncCloudLinkListeners() {
@@ -1371,6 +1491,35 @@ function syncCloudLinkListeners() {
 
 function startCloudSubscriptions(profile) {
   teardownCloudSubscriptions();
+
+  cloudUnsubs.push(
+    subscribeUserProfile(
+      profile.uid,
+      (updated) => {
+        if (!updated) return;
+        currentUserProfile = updated;
+        updateAuthUI();
+        renderAdminOverview();
+      },
+      () => {}
+    )
+  );
+
+  cloudUnsubs.push(
+    subscribeAdminRecord(
+      profile.uid,
+      (record) => {
+        adminRecord = record;
+        updateAuthUI();
+        renderCurrentView();
+        renderAdminOverview();
+      },
+      () => {
+        adminRecord = null;
+        updateAuthUI();
+      }
+    )
+  );
 
   cloudUnsubs.push(
     subscribeUserFriends(profile.uid, (items) => {
@@ -1704,6 +1853,9 @@ addFriendForm?.addEventListener("submit", async (event) => {
     if (isCloudMode()) {
       let linkObj = null;
       if (resolvedUser) {
+        if (appConfig.allowFriendLinking === false && !isAdminUser()) {
+          throw new Error("Friend linking is currently paused by the admin.");
+        }
         linkObj = await createOrEnsureLink(currentUserProfile, resolvedUser);
       }
 
@@ -1900,6 +2052,13 @@ function renderFriendsView() {
       subline.appendChild(balSpan);
     }
 
+    if (isAdminUser() && appConfig.insiderOverlay) {
+      const idChip = document.createElement("span");
+      idChip.className = "insider-id-chip";
+      idChip.textContent = friend.linkId ? `link:${friend.linkId}` : `id:${friend.id}`;
+      subline.appendChild(idChip);
+    }
+
     meta.append(nameEl, subline);
     identity.append(avatarEl, meta);
 
@@ -2057,6 +2216,10 @@ fsSendLinkBtn?.addEventListener("click", async () => {
     }
     if (found.uid === currentUserProfile.uid) {
       showError(fsLinkError, "You cannot link with your own account.");
+      return;
+    }
+    if (appConfig.allowFriendLinking === false && !isAdminUser()) {
+      showError(fsLinkError, "Friend linking is currently paused by the admin.");
       return;
     }
 
@@ -2512,6 +2675,12 @@ function createPersonCard(person) {
   }
 
   meta.append(nameEl, statusEl);
+  if (isAdminUser() && appConfig.insiderOverlay) {
+    const insiderChip = document.createElement("span");
+    insiderChip.className = "insider-id-chip";
+    insiderChip.textContent = person.linkId ? `link:${person.linkId}` : `id:${person.id}`;
+    meta.appendChild(insiderChip);
+  }
   identity.append(accent, avatarEl, meta);
 
   const balanceEl = document.createElement("div");
@@ -3300,8 +3469,320 @@ personSearchInput?.addEventListener("input", (e) => syncSearchInputs(e.target.va
 mobileSearchInput?.addEventListener("input", (e) => syncSearchInputs(e.target.value, e.target));
 
 // ===============================================================
+// Admin & Insider Console
+// ===============================================================
+
+function setAdminTab(tab) {
+  adminActiveTab = tab;
+  const map = {
+    overview: [adminTabOverview, adminPanelOverview],
+    users: [adminTabUsers, adminPanelUsers],
+    controls: [adminTabControls, adminPanelControls],
+  };
+
+  Object.entries(map).forEach(([key, [tabBtn, panel]]) => {
+    const active = key === tab;
+    tabBtn?.classList.toggle("is-active", active);
+    tabBtn?.setAttribute("aria-selected", String(active));
+    if (panel) panel.hidden = !active;
+  });
+
+  if (tab === "controls") {
+    syncAdminControlsForm();
+  }
+}
+
+function renderAdminOverview() {
+  if (!isAdminUser()) return;
+  const effective = getEffectiveUserProfile();
+
+  if (adminRecordBadge) adminRecordBadge.textContent = effective.badge || "Admin";
+  if (adminInfoName) adminInfoName.textContent = effective.name || "—";
+  if (adminInfoUsername) adminInfoUsername.textContent = `@${effective.username}`;
+  if (adminInfoUid) adminInfoUid.textContent = effective.uid;
+  if (adminInfoPath) adminInfoPath.textContent = `admins/${effective.uid}`;
+  if (adminStatDb) adminStatDb.textContent = FIREBASE_INFO.databaseId;
+
+  if (adminSnapshot) {
+    if (adminStatUsers) adminStatUsers.textContent = String(adminSnapshot.users.length);
+    if (adminStatLinks) adminStatLinks.textContent = String(adminSnapshot.links.length);
+    if (adminStatTxs) adminStatTxs.textContent = String(adminSnapshot.totalTransactions);
+  }
+}
+
+function syncAdminControlsForm() {
+  const toggleStates = [
+    [adminBannerToggle, Boolean(appConfig.bannerEnabled)],
+    [adminSignupsToggle, appConfig.allowNewSignups !== false],
+    [adminLinkingToggle, appConfig.allowFriendLinking !== false],
+    [adminOverlayToggle, Boolean(appConfig.insiderOverlay)],
+  ];
+  toggleStates.forEach(([btn, checked]) => {
+    btn?.setAttribute("aria-checked", String(checked));
+  });
+  if (adminBannerInput) {
+    adminBannerInput.value = appConfig.bannerText || "";
+  }
+}
+
+function renderAdminUsersAndLinks() {
+  if (!adminUsersList || !adminLinksList) return;
+  const users = adminSnapshot?.users || [];
+  const links = adminSnapshot?.links || [];
+
+  if (adminUsersCount) adminUsersCount.textContent = String(users.length);
+  if (adminLinksCount) adminLinksCount.textContent = String(links.length);
+
+  adminUsersList.innerHTML = "";
+  if (users.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "field-hint";
+    empty.textContent = "No registered users found.";
+    adminUsersList.appendChild(empty);
+  } else {
+    users.forEach((userObj) => {
+      const row = document.createElement("div");
+      row.className = "admin-list-row";
+
+      const info = document.createElement("div");
+      info.className = "admin-list-info";
+
+      const title = document.createElement("p");
+      title.className = "admin-list-title";
+      const isSelf = userObj.uid === currentUserProfile?.uid;
+      title.textContent = `${userObj.name} (@${userObj.username})${isSelf ? " · You" : ""}`;
+
+      const sub = document.createElement("p");
+      sub.className = "admin-list-sub";
+      sub.textContent = `${userObj.phone || "—"} · ${userObj.email || "—"} · uid:${userObj.uid}`;
+
+      info.append(title, sub);
+
+      const actions = document.createElement("div");
+      actions.className = "admin-list-actions";
+
+      if (!isSelf) {
+        const alreadyFriend = cloudFriends.some((f) => f.linkedUid === userObj.uid);
+        if (!alreadyFriend) {
+          const linkBtn = document.createElement("button");
+          linkBtn.type = "button";
+          linkBtn.className = "btn-secondary btn-compact";
+          linkBtn.textContent = "Add Friend";
+          linkBtn.addEventListener("click", async () => {
+            linkBtn.disabled = true;
+            linkBtn.textContent = "Adding...";
+            try {
+              const now = Date.now();
+              const linkObj = await createOrEnsureLink(currentUserProfile, userObj);
+              await saveUserFriend(currentUserProfile.uid, {
+                id: userObj.uid,
+                name: userObj.name,
+                username: userObj.username || null,
+                phone: userObj.phone || null,
+                linkedUid: userObj.uid,
+                linkId: linkObj.id,
+                linkStatus: linkObj.status,
+                onHome: true,
+                favorite: false,
+                avatar: userObj.avatar || null,
+                avatarColorIndex: userObj.avatarColorIndex ?? 0,
+                createdAt: now,
+                updatedAt: now,
+              });
+              await loadAdminSnapshot();
+            } catch (err) {
+              if (adminFetchStatus) adminFetchStatus.textContent = err?.message || "Failed to add.";
+              linkBtn.disabled = false;
+              linkBtn.textContent = "Add Friend";
+            }
+          });
+          actions.appendChild(linkBtn);
+        }
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-coral-sm";
+        delBtn.textContent = "Clean Docs";
+        delBtn.addEventListener("click", (event) => {
+          openConfirmModal({
+            title: `Remove @${userObj.username} directory docs?`,
+            message:
+              "Deletes their Firestore profile, username, and phone index documents from settlr-db.",
+            confirmLabel: "Clean Docs",
+            onConfirm: async () => {
+              await adminCleanupUserDocs(userObj);
+              await loadAdminSnapshot();
+            },
+            trigger: event.currentTarget,
+          });
+        });
+        actions.appendChild(delBtn);
+      }
+
+      row.append(info, actions);
+      adminUsersList.appendChild(row);
+    });
+  }
+
+  adminLinksList.innerHTML = "";
+  if (links.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "field-hint";
+    empty.textContent = "No friend links found.";
+    adminLinksList.appendChild(empty);
+  } else {
+    links.forEach((link) => {
+      const row = document.createElement("div");
+      row.className = "admin-list-row";
+
+      const info = document.createElement("div");
+      info.className = "admin-list-info";
+
+      const profilesList = Object.values(link.profiles || {});
+      const pairNames =
+        profilesList.length === 2
+          ? `${profilesList[0].name} ↔ ${profilesList[1].name}`
+          : (link.users || []).join(" ↔ ");
+
+      const title = document.createElement("p");
+      title.className = "admin-list-title";
+      title.textContent = `${pairNames} · ${link.status} (${link.txCount ?? 0} entries)`;
+
+      const sub = document.createElement("p");
+      sub.className = "admin-list-sub";
+      sub.textContent = link.id;
+
+      info.append(title, sub);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn-coral-sm";
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", (event) => {
+        openConfirmModal({
+          title: "Delete link and shared transactions?",
+          message: `Permanently remove link ${link.id} and its ${link.txCount ?? 0} shared transactions.`,
+          confirmLabel: "Delete Link",
+          onConfirm: async () => {
+            await adminDeleteLinkAndTransactions(link.id);
+            await loadAdminSnapshot();
+          },
+          trigger: event.currentTarget,
+        });
+      });
+
+      row.append(info, delBtn);
+      adminLinksList.appendChild(row);
+    });
+  }
+}
+
+async function loadAdminSnapshot() {
+  if (!isAdminUser()) return;
+  if (adminFetchStatus) adminFetchStatus.textContent = "Syncing insider data...";
+  try {
+    adminSnapshot = await fetchAdminInsiderSnapshot();
+    renderAdminOverview();
+    renderAdminUsersAndLinks();
+    if (adminFetchStatus) {
+      adminFetchStatus.textContent = `Updated ${formatTimestamp(adminSnapshot.fetchedAt)}`;
+    }
+  } catch (err) {
+    if (adminFetchStatus) {
+      adminFetchStatus.textContent = err?.message || "Could not load insider data.";
+    }
+  }
+}
+
+function openAdminConsole(trigger = null) {
+  if (!isAdminUser()) return;
+  settingsModal.close();
+  authModal.close();
+  setAdminTab(adminActiveTab || "overview");
+  renderAdminOverview();
+  syncAdminControlsForm();
+  if (adminControlsStatus) adminControlsStatus.hidden = true;
+  adminModal.open(trigger);
+  loadAdminSnapshot();
+}
+
+[settingsAdminBtn, pageSettingsAdminBtn, profileOpenAdminBtn].forEach((btn) => {
+  btn?.addEventListener("click", () => openAdminConsole(btn));
+});
+
+adminTabOverview?.addEventListener("click", () => setAdminTab("overview"));
+adminTabUsers?.addEventListener("click", () => setAdminTab("users"));
+adminTabControls?.addEventListener("click", () => setAdminTab("controls"));
+adminRefreshBtn?.addEventListener("click", () => loadAdminSnapshot());
+
+[adminBannerToggle, adminSignupsToggle, adminLinkingToggle, adminOverlayToggle].forEach((btn) => {
+  btn?.addEventListener("click", () => {
+    const next = btn.getAttribute("aria-checked") !== "true";
+    btn.setAttribute("aria-checked", String(next));
+  });
+});
+
+adminControlsSave?.addEventListener("click", async () => {
+  if (!isAdminUser()) return;
+  adminControlsSave.disabled = true;
+  adminControlsSave.textContent = "Saving...";
+  if (adminControlsStatus) adminControlsStatus.hidden = true;
+  try {
+    await saveAppConfig(currentUserProfile.uid, {
+      bannerEnabled: adminBannerToggle?.getAttribute("aria-checked") === "true",
+      bannerText: adminBannerInput?.value || "",
+      allowNewSignups: adminSignupsToggle?.getAttribute("aria-checked") !== "false",
+      allowFriendLinking: adminLinkingToggle?.getAttribute("aria-checked") !== "false",
+      insiderOverlay: adminOverlayToggle?.getAttribute("aria-checked") === "true",
+    });
+    if (adminControlsStatus) {
+      adminControlsStatus.textContent = "Saved to Firestore config/app (live for all users).";
+      adminControlsStatus.hidden = false;
+    }
+  } catch (err) {
+    if (adminControlsStatus) {
+      adminControlsStatus.textContent = err?.message || "Failed to save controls.";
+      adminControlsStatus.hidden = false;
+    }
+  } finally {
+    adminControlsSave.disabled = false;
+    adminControlsSave.textContent = "Save Controls";
+  }
+});
+
+adminExportBtn?.addEventListener("click", () => {
+  if (!isAdminUser()) return;
+  const data = {
+    exportedAt: new Date().toISOString(),
+    firebase: FIREBASE_INFO,
+    admin: adminRecord,
+    appConfig,
+    snapshot: adminSnapshot,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `settlr-insider-snapshot-${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+// ===============================================================
 // Initialization
 // ===============================================================
+
+subscribeAppConfig(
+  (nextConfig) => {
+    appConfig = nextConfig;
+    updateAuthUI();
+    renderCurrentView();
+    if (adminBackdrop && !adminBackdrop.hidden) {
+      syncAdminControlsForm();
+    }
+  },
+  () => {}
+);
 
 syncLocalDirectory();
 updateAuthUI();

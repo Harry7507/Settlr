@@ -35,6 +35,18 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app, "settlr-db");
+export const FIREBASE_INFO = {
+  projectId: firebaseConfig.projectId,
+  authDomain: firebaseConfig.authDomain,
+  databaseId: "settlr-db",
+};
+export const DEFAULT_APP_CONFIG = {
+  bannerEnabled: false,
+  bannerText: "",
+  allowNewSignups: true,
+  allowFriendLinking: true,
+  insiderOverlay: false,
+};
 
 export function normalizeUsername(raw) {
   return String(raw || "")
@@ -216,6 +228,102 @@ export async function fetchUserProfile(uid) {
   if (!uid) return null;
   const snap = await getDoc(doc(db, "users", uid));
   return snap.exists() ? snap.data() : null;
+}
+
+export function subscribeUserProfile(uid, onUpdate, onError) {
+  return onSnapshot(
+    doc(db, "users", uid),
+    (snap) => {
+      onUpdate(snap.exists() ? snap.data() : null);
+    },
+    onError
+  );
+}
+
+export function subscribeAdminRecord(uid, onUpdate, onError) {
+  return onSnapshot(
+    doc(db, "admins", uid),
+    (snap) => {
+      onUpdate(snap.exists() ? snap.data() : null);
+    },
+    onError
+  );
+}
+
+export function subscribeAppConfig(onUpdate, onError) {
+  return onSnapshot(
+    doc(db, "config", "app"),
+    (snap) => {
+      const data = snap.exists() ? snap.data() : {};
+      onUpdate({ ...DEFAULT_APP_CONFIG, ...data });
+    },
+    onError
+  );
+}
+
+export async function saveAppConfig(adminUid, patch) {
+  const payload = {
+    bannerEnabled: Boolean(patch.bannerEnabled),
+    bannerText: String(patch.bannerText || "").trim().slice(0, 200),
+    allowNewSignups: patch.allowNewSignups !== false,
+    allowFriendLinking: patch.allowFriendLinking !== false,
+    insiderOverlay: Boolean(patch.insiderOverlay),
+    updatedAt: Date.now(),
+    updatedBy: adminUid || null,
+  };
+  await setDoc(doc(db, "config", "app"), payload, { merge: true });
+  return payload;
+}
+
+export async function fetchAdminInsiderSnapshot() {
+  const [usersSnap, linksSnap] = await Promise.all([
+    getDocs(collection(db, "users")),
+    getDocs(collection(db, "links")),
+  ]);
+
+  const users = [];
+  usersSnap.forEach((docSnap) => users.push(docSnap.data()));
+  users.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  const links = [];
+  linksSnap.forEach((docSnap) => links.push({ id: docSnap.id, ...docSnap.data() }));
+
+  const linksWithTxCounts = await Promise.all(
+    links.map(async (link) => {
+      try {
+        const txSnap = await getDocs(collection(db, "links", link.id, "transactions"));
+        return { ...link, txCount: txSnap.size };
+      } catch {
+        return { ...link, txCount: 0 };
+      }
+    })
+  );
+
+  const totalTransactions = linksWithTxCounts.reduce((acc, item) => acc + (item.txCount || 0), 0);
+  return {
+    users,
+    links: linksWithTxCounts,
+    totalTransactions,
+    fetchedAt: Date.now(),
+  };
+}
+
+export async function adminCleanupUserDocs(userObj) {
+  if (!userObj?.uid) return;
+  if (auth.currentUser?.uid && userObj.uid === auth.currentUser.uid) {
+    throw new Error("You cannot delete your own active account.");
+  }
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "users", userObj.uid));
+  if (userObj.username) batch.delete(doc(db, "usernames", userObj.username));
+  if (userObj.phone) batch.delete(doc(db, "phones", userObj.phone));
+  await batch.commit();
+}
+
+export async function adminDeleteLinkAndTransactions(linkId) {
+  if (!linkId) return;
+  await clearLinkTransactions(linkId);
+  await deleteDoc(doc(db, "links", linkId));
 }
 
 export async function updateOwnProfile(profile, updates) {

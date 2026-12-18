@@ -99,6 +99,24 @@ rules_version = '2';
 //   - timestamp: int (required, immutable)
 //   - updatedAt: int (required)
 //
+// Collection: admins/{userId}
+// Document ID: Firebase Auth UID
+// Managed exclusively via Firebase Console or Admin SDK (never client-writable).
+// Fields:
+//   - enabled: bool (required to grant admin privileges; true == active admin)
+//
+// Collection: config/{docId}
+// Document ID: 'app' (global app feature flags & insider controls, no PII)
+// Publicly readable; writable only by verified admins for docId == 'app'.
+// Fields:
+//   - bannerEnabled: bool (optional)
+//   - bannerText: string (optional, <= 200 chars)
+//   - allowNewSignups: bool (optional)
+//   - allowFriendLinking: bool (optional)
+//   - insiderOverlay: bool (optional)
+//   - updatedAt: int (optional)
+//   - updatedBy: string | null (optional, <= 128 chars)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -172,6 +190,18 @@ service cloud.firestore {
 
     function isValidAvatar(val) {
       return val == null || (val is string && val.size() <= 150000);
+    }
+
+    function adminPath() {
+      return /databases/$(database)/documents/admins/$(request.auth.uid);
+    }
+
+    function isAdmin() {
+      let path = adminPath();
+      return isAuthenticated() &&
+             exists(path) &&
+             'enabled' in get(path).data &&
+             get(path).data.enabled == true;
     }
 
     function linkPath(linkId) {
@@ -334,25 +364,54 @@ service cloud.firestore {
              );
     }
 
+    function isValidAppConfig(data) {
+      return hasOnlyAllowedFields([
+               'bannerEnabled', 'bannerText', 'allowNewSignups',
+               'allowFriendLinking', 'insiderOverlay', 'updatedAt', 'updatedBy'
+             ]) &&
+             (!('bannerEnabled' in data) || data.bannerEnabled is bool) &&
+             (!('bannerText' in data) || isBoundedString(data.bannerText, 200)) &&
+             (!('allowNewSignups' in data) || data.allowNewSignups is bool) &&
+             (!('allowFriendLinking' in data) || data.allowFriendLinking is bool) &&
+             (!('insiderOverlay' in data) || data.insiderOverlay is bool) &&
+             (!('updatedAt' in data) || data.updatedAt is int) &&
+             (!('updatedBy' in data) || isNullableString(data.updatedBy, 128));
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
+    // 0. Verified Admin records (Console / Admin SDK only; never client-writable)
+    match /admins/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 0b. Global app feature flags & insider controls (no PII)
+    match /config/{docId} {
+      allow read: if true;
+      allow create, update: if docId == 'app' &&
+                               isAdmin() &&
+                               isValidAppConfig(request.resource.data);
+      allow delete: if false;
+    }
+
     // 1. Private user profile document (contains PII: email, phone)
     match /users/{userId} {
-      allow get, list: if isOwner(userId);
+      allow get, list: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) &&
                        uidUnchanged() &&
                        isValidUser(request.resource.data, userId);
-      allow update: if isOwner(userId) &&
-                       uidNotModified() &&
+      allow update: if (isOwner(userId) || isAdmin()) &&
                        isValidUser(request.resource.data, userId) &&
                        areImmutableFieldsUnchanged(['uid', 'email', 'username', 'phone', 'createdAt']);
-      allow delete: if false;
+      allow delete: if isAdmin();
 
       // 4. User's personal friends list
       match /friends/{friendId} {
-        allow read, delete: if isOwner(userId);
+        allow read, delete: if isOwner(userId) || isAdmin();
         allow create: if isOwner(userId) &&
                          isValidFriend(request.resource.data, friendId);
         allow update: if isOwner(userId) &&
@@ -362,7 +421,7 @@ service cloud.firestore {
 
       // 5. Private ledger entries for unlinked or pending-link friends
       match /privateEntries/{entryId} {
-        allow read, delete: if isOwner(userId);
+        allow read, delete: if isOwner(userId) || isAdmin();
         allow create: if isOwner(userId) &&
                          isValidPrivateEntry(request.resource.data, entryId);
         allow update: if isOwner(userId) &&
@@ -374,7 +433,7 @@ service cloud.firestore {
     // 2. Exact-match username lookup (login resolution, availability, friend search)
     match /usernames/{usernameKey} {
       allow get: if true;
-      allow list: if false;
+      allow list: if isAdmin();
       allow create: if isAuthenticated() &&
                        uidUnchanged() &&
                        request.resource.data.uid == request.auth.uid &&
@@ -383,13 +442,13 @@ service cloud.firestore {
                        uidNotModified() &&
                        isValidUsernameDoc(request.resource.data, usernameKey) &&
                        areImmutableFieldsUnchanged(['uid', 'username', 'email', 'phone']);
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     // 3. Exact-match phone lookup (login resolution, availability, friend search)
     match /phones/{phoneKey} {
       allow get: if true;
-      allow list: if false;
+      allow list: if isAdmin();
       allow create: if isAuthenticated() &&
                        uidUnchanged() &&
                        request.resource.data.uid == request.auth.uid &&
@@ -398,27 +457,33 @@ service cloud.firestore {
                        uidNotModified() &&
                        isValidPhoneDoc(request.resource.data, phoneKey) &&
                        areImmutableFieldsUnchanged(['uid', 'phone', 'email', 'username']);
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     // 6. Canonical sorted pair link (`userA_userB`)
     match /links/{linkId} {
-      allow get: if isAuthenticated() &&
+      allow get: if isAdmin() ||
                     (
+                      isAuthenticated() &&
                       (
-                        resource == null &&
                         (
-                          linkId.matches('^' + request.auth.uid + '_.+$') ||
-                          linkId.matches('^.+_' + request.auth.uid + '$')
+                          resource == null &&
+                          (
+                            linkId.matches('^' + request.auth.uid + '_.+$') ||
+                            linkId.matches('^.+_' + request.auth.uid + '$')
+                          )
+                        ) ||
+                        (
+                          resource != null &&
+                          request.auth.uid in resource.data.users
                         )
-                      ) ||
-                      (
-                        resource != null &&
-                        request.auth.uid in resource.data.users
                       )
                     );
-      allow list: if isAuthenticated() &&
-                     request.auth.uid in resource.data.users;
+      allow list: if isAdmin() ||
+                     (
+                       isAuthenticated() &&
+                       request.auth.uid in resource.data.users
+                     );
       allow create: if isAuthenticated() &&
                        isValidLink(request.resource.data, linkId) &&
                        request.auth.uid in request.resource.data.users &&
@@ -436,13 +501,16 @@ service cloud.firestore {
                            request.auth.uid != resource.data.requestedBy
                          )
                        );
-      allow delete: if isAuthenticated() &&
-                       resource != null &&
-                       request.auth.uid in resource.data.users;
+      allow delete: if isAdmin() ||
+                       (
+                         isAuthenticated() &&
+                         resource != null &&
+                         request.auth.uid in resource.data.users
+                       );
 
       // 7. Shared ledger transactions for an accepted link
       match /transactions/{txId} {
-        allow read, delete: if isAcceptedLinkMember(linkId);
+        allow read, delete: if isAdmin() || isAcceptedLinkMember(linkId);
         allow create: if isAcceptedLinkMemberAfter(linkId) &&
                          request.resource.data.createdBy == request.auth.uid &&
                          isValidTransaction(
