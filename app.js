@@ -12,6 +12,9 @@ import {
   logoutAccount,
   fetchUserProfile,
   updateOwnProfile,
+  updateOwnUsername,
+  verifyCurrentPassword,
+  changeAccountPassword,
   subscribeUserFriends,
   subscribePrivateEntries,
   subscribeUserLinks,
@@ -40,7 +43,7 @@ import {
   fetchAdminInsiderSnapshot,
   adminCleanupUserDocs,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=11";
+} from "./firebase-service.js?v=13";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -53,7 +56,8 @@ const navHome = document.querySelector("#nav-home");
 const navFriends = document.querySelector("#nav-friends");
 const navFriendsBadge = document.querySelector("#nav-friends-badge");
 const navHistory = document.querySelector("#nav-history");
-const settingsTrigger = document.querySelector("#settings-trigger");
+const navProfile = document.querySelector("#nav-profile");
+const navProfileLogo = document.querySelector("#nav-profile-logo");
 
 const mobileBottomNav = document.querySelector("#mobile-bottom-nav");
 const mobileNavPill = document.querySelector("#mobile-nav-pill");
@@ -61,19 +65,42 @@ const mobileNavHome = document.querySelector("#mobile-nav-home");
 const mobileNavFriends = document.querySelector("#mobile-nav-friends");
 const mobileFriendsBadge = document.querySelector("#mobile-friends-badge");
 const mobileNavHistory = document.querySelector("#mobile-nav-history");
-const mobileNavSettings = document.querySelector("#mobile-nav-settings");
+const mobileNavProfile = document.querySelector("#mobile-nav-profile");
+const mobileProfileLogo = document.querySelector("#mobile-profile-logo");
 
-const settingsBackdrop = document.querySelector("#settings-backdrop");
-const settingsClose = document.querySelector("#settings-close");
-const darkModeToggle = document.querySelector("#dark-mode-toggle");
-const settingsAccountDesc = document.querySelector("#settings-account-desc");
-const settingsAccountBtn = document.querySelector("#settings-account-btn");
-const settingsAdminRow = document.querySelector("#settings-admin-row");
-const settingsAdminBtn = document.querySelector("#settings-admin-btn");
-const settingsView = document.querySelector("#settings-view");
+const profileView = document.querySelector("#profile-view");
+const profileViewAdminBadge = document.querySelector("#profile-view-admin-badge");
+const profileGuestState = document.querySelector("#profile-guest-state");
+const profileGuestLoginBtn = document.querySelector("#profile-guest-login-btn");
+const profileGuestSignupBtn = document.querySelector("#profile-guest-signup-btn");
+const profileSignedState = document.querySelector("#profile-signed-state");
+const profilePageAvatar = document.querySelector("#profile-page-avatar");
+const profilePageDisplayName = document.querySelector("#profile-page-display-name");
+const profilePageHandle = document.querySelector("#profile-page-handle");
+const profileDetailsForm = document.querySelector("#profile-details-form");
+const profileNameInput = document.querySelector("#profile-name-input");
+const profileUsernameInput = document.querySelector("#profile-username-input");
+const profileUsernameHint = document.querySelector("#profile-username-hint");
+const profileDetailsError = document.querySelector("#profile-details-error");
+const profileDetailsStatus = document.querySelector("#profile-details-status");
+const profileDetailsSave = document.querySelector("#profile-details-save");
+const profilePwToggleBtn = document.querySelector("#profile-pw-toggle-btn");
+const profilePwPanel = document.querySelector("#profile-pw-panel");
+const profilePwVerifyStep = document.querySelector("#profile-pw-verify-step");
+const profileCurrentPassword = document.querySelector("#profile-current-password");
+const profilePwVerifyError = document.querySelector("#profile-pw-verify-error");
+const profilePwVerifyBtn = document.querySelector("#profile-pw-verify-btn");
+const profilePwCancelBtn = document.querySelector("#profile-pw-cancel-btn");
+const profilePwUpdateStep = document.querySelector("#profile-pw-update-step");
+const profileNewPassword = document.querySelector("#profile-new-password");
+const profileConfirmPassword = document.querySelector("#profile-confirm-password");
+const profilePwError = document.querySelector("#profile-pw-error");
+const profilePwSaveBtn = document.querySelector("#profile-pw-save-btn");
+const profilePwCancel2Btn = document.querySelector("#profile-pw-cancel2-btn");
+const profilePwStatus = document.querySelector("#profile-pw-status");
+const profileSessionSection = document.querySelector("#profile-session-section");
+const profileLogoutBtn = document.querySelector("#profile-logout-btn");
 const pageDarkModeToggle = document.querySelector("#page-dark-mode-toggle");
-const pageSettingsAccountDesc = document.querySelector("#page-settings-account-desc");
-const pageSettingsAccountBtn = document.querySelector("#page-settings-account-btn");
 const pageSettingsAdminSection = document.querySelector("#page-settings-admin-section");
 const pageSettingsAdminBtn = document.querySelector("#page-settings-admin-btn");
 
@@ -173,7 +200,6 @@ const authClose = document.querySelector("#auth-close");
 const authModalTitle = document.querySelector("#auth-modal-title");
 const authModalSubtitle = document.querySelector("#auth-modal-subtitle");
 const authGuestView = document.querySelector("#auth-guest-view");
-const authProfileView = document.querySelector("#auth-profile-view");
 const authTabLogin = document.querySelector("#auth-tab-login");
 const authTabSignup = document.querySelector("#auth-tab-signup");
 const loginForm = document.querySelector("#login-form");
@@ -200,19 +226,11 @@ const signupCancel = document.querySelector("#signup-cancel");
 const signupNextBtn = document.querySelector("#signup-next-btn");
 const signupSubmitBtn = document.querySelector("#signup-submit-btn");
 
-const profileAvatarPreview = document.querySelector("#profile-avatar-preview");
 const profileAvatarInput = document.querySelector("#profile-avatar-input");
 const profileAvatarTrigger = document.querySelector("#profile-avatar-trigger");
 const profileAvatarRemove = document.querySelector("#profile-avatar-remove");
-const profileNameVal = document.querySelector("#profile-name-val");
-const profileUsernameVal = document.querySelector("#profile-username-val");
 const profilePhoneVal = document.querySelector("#profile-phone-val");
 const profileEmailVal = document.querySelector("#profile-email-val");
-const profileRoleRow = document.querySelector("#profile-role-row");
-const profileAdminBadge = document.querySelector("#profile-admin-badge");
-const profileOpenAdminBtn = document.querySelector("#profile-open-admin-btn");
-const logoutBtn = document.querySelector("#logout-btn");
-const profileDoneBtn = document.querySelector("#profile-done-btn");
 
 // Admin & Insider Console Modal
 const adminBackdrop = document.querySelector("#admin-backdrop");
@@ -924,22 +942,10 @@ function registerModal({ backdrop, closeButtons, focusOnOpen, returnFocusTo }) {
   return { open, close };
 }
 
-const settingsModal = registerModal({
-  backdrop: settingsBackdrop,
-  closeButtons: [settingsClose],
-  focusOnOpen: () => darkModeToggle,
-  returnFocusTo: () => settingsTrigger,
-});
-
 const authModal = registerModal({
   backdrop: authBackdrop,
-  closeButtons: [authClose, loginCancel, signupCancel, profileDoneBtn],
-  focusOnOpen: () =>
-    isCloudMode()
-      ? profileDoneBtn
-      : !signupForm.hidden
-      ? signupName
-      : loginIdentifier,
+  closeButtons: [authClose, loginCancel, signupCancel],
+  focusOnOpen: () => (!signupForm.hidden ? signupName : loginIdentifier),
 });
 
 const addPersonPickerModal = registerModal({
@@ -1034,19 +1040,17 @@ function applyTheme(isDark) {
     localStorage.setItem(STORAGE_KEY_THEME, "light");
     themeColorMeta?.setAttribute("content", "#f0f0f0");
   }
-  const themeToggles = [darkModeToggle, pageDarkModeToggle].filter(Boolean);
-  themeToggles.forEach((toggle) => toggle.setAttribute("aria-checked", String(isDark)));
+  pageDarkModeToggle?.setAttribute("aria-checked", String(isDark));
 }
 
-const themeToggles = [darkModeToggle, pageDarkModeToggle].filter(Boolean);
-const initialDark = document.documentElement.getAttribute("data-theme") === "dark";
-themeToggles.forEach((toggle) => {
-  toggle.setAttribute("aria-checked", String(initialDark));
-  toggle.addEventListener("click", () => {
+if (pageDarkModeToggle) {
+  const initialDark = document.documentElement.getAttribute("data-theme") === "dark";
+  pageDarkModeToggle.setAttribute("aria-checked", String(initialDark));
+  pageDarkModeToggle.addEventListener("click", () => {
     const isCurrentlyDark = document.documentElement.getAttribute("data-theme") === "dark";
     applyTheme(!isCurrentlyDark);
   });
-});
+}
 
 // ===============================================================
 // Auth UI (Login + 2-Step Signup + Profile)
@@ -1061,19 +1065,61 @@ function getEffectiveUserProfile() {
   if (!isAdminUser()) return currentUserProfile;
   return {
     ...currentUserProfile,
-    name:
-      typeof adminRecord.name === "string" && adminRecord.name.trim()
-        ? adminRecord.name.trim()
-        : currentUserProfile.name,
-    username:
-      typeof adminRecord.username === "string" && adminRecord.username.trim()
-        ? normalizeUsername(adminRecord.username)
-        : currentUserProfile.username,
     badge:
       typeof adminRecord.badge === "string" && adminRecord.badge.trim()
         ? adminRecord.badge.trim()
         : "Admin",
   };
+}
+
+const DEFAULT_PROFILE_LOGO_SVG =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" stroke="currentColor" stroke-width="2"/><path d="M5 19.5C5.6 16.2 8.4 14.5 12 14.5C15.6 14.5 18.4 16.2 19 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function renderProfileNavLogos() {
+  const signedIn = isCloudMode();
+  const effective = getEffectiveUserProfile();
+
+  [navProfileLogo, mobileProfileLogo].forEach((logoEl) => {
+    if (!logoEl) return;
+    if (signedIn && effective) {
+      renderAvatarContent(logoEl, effective);
+    } else {
+      logoEl.style.removeProperty("--avatar-bg");
+      logoEl.style.removeProperty("--avatar-fg");
+      logoEl.innerHTML = DEFAULT_PROFILE_LOGO_SVG;
+    }
+  });
+}
+
+function populateProfileView() {
+  const signedIn = isCloudMode();
+  const effective = getEffectiveUserProfile();
+  const isAdmin = isAdminUser();
+
+  if (profileGuestState) profileGuestState.hidden = signedIn;
+  if (profileSignedState) profileSignedState.hidden = !signedIn;
+  if (profileSessionSection) profileSessionSection.hidden = !signedIn;
+  if (profileViewAdminBadge) {
+    profileViewAdminBadge.hidden = !isAdmin;
+    if (isAdmin) profileViewAdminBadge.textContent = effective?.badge || "Admin";
+  }
+  if (pageSettingsAdminSection) pageSettingsAdminSection.hidden = !isAdmin;
+
+  if (!signedIn || !effective) return;
+
+  renderAvatarContent(profilePageAvatar, effective);
+  if (profileAvatarRemove) profileAvatarRemove.hidden = !effective.avatar;
+  if (profilePageDisplayName) profilePageDisplayName.textContent = effective.name;
+  if (profilePageHandle) profilePageHandle.textContent = `@${effective.username}`;
+  if (profilePhoneVal) profilePhoneVal.textContent = effective.phone || "—";
+  if (profileEmailVal) profileEmailVal.textContent = effective.email || "—";
+
+  if (profileNameInput && document.activeElement !== profileNameInput) {
+    profileNameInput.value = effective.name || "";
+  }
+  if (profileUsernameInput && document.activeElement !== profileUsernameInput) {
+    profileUsernameInput.value = effective.username || "";
+  }
 }
 
 function updateAuthUI() {
@@ -1088,7 +1134,7 @@ function updateAuthUI() {
   }
 
   if (authBanner) {
-    authBanner.hidden = signedIn || activeView === "settings";
+    authBanner.hidden = signedIn || activeView === "profile";
   }
 
   if (accountPillLabel) {
@@ -1112,20 +1158,8 @@ function updateAuthUI() {
     }
   }
 
-  const accountSummary = signedIn
-    ? `Signed in as @${effectiveProfile.username}`
-    : "Local mode (not signed in)";
-  const accountLabel = signedIn ? "Account" : "Log in";
-
-  [settingsAccountDesc, pageSettingsAccountDesc].forEach((el) => {
-    if (el) el.textContent = accountSummary;
-  });
-  [settingsAccountBtn, pageSettingsAccountBtn].forEach((el) => {
-    if (el) el.textContent = accountLabel;
-  });
-
-  if (settingsAdminRow) settingsAdminRow.hidden = !isAdmin;
-  if (pageSettingsAdminSection) pageSettingsAdminSection.hidden = !isAdmin;
+  renderProfileNavLogos();
+  populateProfileView();
 
   const incomingCount = getIncomingLinkRequests().length;
   if (navFriendsBadge) {
@@ -1173,48 +1207,31 @@ function setSignupStep(step) {
 
 function openAuthModal(mode = "login", trigger = null) {
   if (isCloudMode()) {
-    const effective = getEffectiveUserProfile();
-    const isAdmin = isAdminUser();
-    if (authGuestView) authGuestView.hidden = true;
-    if (authProfileView) authProfileView.hidden = false;
-    if (authModalTitle) authModalTitle.textContent = "Your Account";
-    if (authModalSubtitle) {
-      authModalSubtitle.textContent = isAdmin
-        ? "Admin ID · Firebase managed"
-        : "Profile & linked identity";
-    }
-    renderAvatarContent(profileAvatarPreview, effective);
-    if (profileAvatarRemove) profileAvatarRemove.hidden = !effective.avatar;
-    if (profileNameVal) profileNameVal.textContent = effective.name;
-    if (profileUsernameVal) profileUsernameVal.textContent = `@${effective.username}`;
-    if (profilePhoneVal) profilePhoneVal.textContent = effective.phone;
-    if (profileEmailVal) profileEmailVal.textContent = effective.email;
-    if (profileRoleRow) profileRoleRow.hidden = !isAdmin;
-    if (profileAdminBadge && isAdmin) {
-      profileAdminBadge.textContent = `${effective.badge || "Admin"} (Full Access)`;
-    }
-    if (profileOpenAdminBtn) profileOpenAdminBtn.hidden = !isAdmin;
-  } else {
-    if (authGuestView) authGuestView.hidden = false;
-    if (authProfileView) authProfileView.hidden = true;
-    if (loginError) loginError.hidden = true;
-    if (signupStep1Error) signupStep1Error.hidden = true;
-    if (signupStep2Error) signupStep2Error.hidden = true;
-    signupDraft = null;
-    setSignupStep(1);
-    setAuthMode(mode);
+    setActiveView("profile");
+    return;
   }
+  if (authGuestView) authGuestView.hidden = false;
+  if (loginError) loginError.hidden = true;
+  if (signupStep1Error) signupStep1Error.hidden = true;
+  if (signupStep2Error) signupStep2Error.hidden = true;
+  signupDraft = null;
+  setSignupStep(1);
+  setAuthMode(mode);
   authModal.open(trigger);
 }
 
-accountTrigger?.addEventListener("click", () => openAuthModal("login", accountTrigger));
-authBannerBtn?.addEventListener("click", () => openAuthModal("login", authBannerBtn));
-[settingsAccountBtn, pageSettingsAccountBtn].forEach((btn) => {
-  btn?.addEventListener("click", () => {
-    settingsModal.close();
-    openAuthModal("login", btn);
-  });
+accountTrigger?.addEventListener("click", () => {
+  if (isCloudMode()) {
+    setActiveView("profile");
+  } else {
+    openAuthModal("login", accountTrigger);
+  }
 });
+authBannerBtn?.addEventListener("click", () => openAuthModal("login", authBannerBtn));
+profileGuestLoginBtn?.addEventListener("click", () => openAuthModal("login", profileGuestLoginBtn));
+profileGuestSignupBtn?.addEventListener("click", () =>
+  openAuthModal("signup", profileGuestSignupBtn)
+);
 
 authTabLogin?.addEventListener("click", () => setAuthMode("login"));
 authTabSignup?.addEventListener("click", () => setAuthMode("signup"));
@@ -1363,9 +1380,21 @@ signupForm?.addEventListener("submit", async (event) => {
   }
 });
 
-logoutBtn?.addEventListener("click", async () => {
+function resetProfilePasswordUI({ clearStatus = true } = {}) {
+  if (profilePwPanel) profilePwPanel.hidden = true;
+  if (profilePwVerifyStep) profilePwVerifyStep.hidden = false;
+  if (profilePwUpdateStep) profilePwUpdateStep.hidden = true;
+  if (profileCurrentPassword) profileCurrentPassword.value = "";
+  if (profileNewPassword) profileNewPassword.value = "";
+  if (profileConfirmPassword) profileConfirmPassword.value = "";
+  if (profilePwVerifyError) profilePwVerifyError.hidden = true;
+  if (profilePwError) profilePwError.hidden = true;
+  if (clearStatus && profilePwStatus) profilePwStatus.hidden = true;
+}
+
+profileLogoutBtn?.addEventListener("click", async () => {
+  resetProfilePasswordUI();
   await logoutAccount();
-  authModal.close();
 });
 
 profileAvatarTrigger?.addEventListener("click", () => profileAvatarInput?.click());
@@ -1375,8 +1404,6 @@ profileAvatarInput?.addEventListener("change", async () => {
   try {
     const dataUrl = await resizeAvatarFile(file);
     currentUserProfile = await updateOwnProfile(currentUserProfile, { avatar: dataUrl });
-    renderAvatarContent(profileAvatarPreview, currentUserProfile);
-    if (profileAvatarRemove) profileAvatarRemove.hidden = false;
     updateAuthUI();
   } catch {
     // Ignore invalid file
@@ -1387,9 +1414,203 @@ profileAvatarRemove?.addEventListener("click", async () => {
   if (!currentUserProfile) return;
   currentUserProfile = await updateOwnProfile(currentUserProfile, { avatar: null });
   if (profileAvatarInput) profileAvatarInput.value = "";
-  renderAvatarContent(profileAvatarPreview, currentUserProfile);
-  if (profileAvatarRemove) profileAvatarRemove.hidden = true;
   updateAuthUI();
+});
+
+let profileUsernameCheckTimer = null;
+profileUsernameInput?.addEventListener("input", () => {
+  if (profileDetailsError) profileDetailsError.hidden = true;
+  if (profileDetailsStatus) profileDetailsStatus.hidden = true;
+  if (!profileUsernameHint) return;
+
+  const normalized = normalizeUsername(profileUsernameInput.value);
+  if (profileUsernameCheckTimer) clearTimeout(profileUsernameCheckTimer);
+
+  if (!normalized) {
+    profileUsernameHint.className = "field-hint";
+    profileUsernameHint.textContent = "3–24 characters: lowercase letters, numbers, _ or .";
+    return;
+  }
+  if (!isValidUsername(normalized)) {
+    profileUsernameHint.className = "field-hint";
+    profileUsernameHint.textContent = "Use 3–24 lowercase letters, numbers, _ or .";
+    return;
+  }
+  if (currentUserProfile && normalized === currentUserProfile.username) {
+    profileUsernameHint.className = "field-hint field-hint--ok";
+    profileUsernameHint.textContent = `@${normalized} is your current username`;
+    return;
+  }
+
+  profileUsernameCheckTimer = setTimeout(async () => {
+    try {
+      const check = await checkUsernameAvailable(normalized);
+      if (!check.valid) return;
+      if (!currentUserProfile || check.username === currentUserProfile.username) {
+        profileUsernameHint.className = "field-hint field-hint--ok";
+        profileUsernameHint.textContent = `@${check.username} is your current username`;
+        return;
+      }
+      if (normalizeUsername(profileUsernameInput.value) !== check.username) return;
+      profileUsernameHint.className = check.available ? "field-hint field-hint--ok" : "field-hint";
+      profileUsernameHint.textContent = check.available
+        ? `@${check.username} is available`
+        : `@${check.username} is already taken`;
+    } catch {
+      // ignore
+    }
+  }, 280);
+});
+
+profileDetailsForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUserProfile) return;
+  if (profileUsernameCheckTimer) clearTimeout(profileUsernameCheckTimer);
+  if (profileDetailsError) profileDetailsError.hidden = true;
+  if (profileDetailsStatus) profileDetailsStatus.hidden = true;
+
+  const nextName = profileNameInput?.value.trim() || "";
+  const nextUsername = normalizeUsername(profileUsernameInput?.value || "");
+
+  if (!nextName) {
+    showError(profileDetailsError, "Display name cannot be empty.", profileNameInput);
+    return;
+  }
+  if (!isValidUsername(nextUsername)) {
+    showError(
+      profileDetailsError,
+      "Username must be 3–24 characters using letters, numbers, _ or .",
+      profileUsernameInput
+    );
+    return;
+  }
+
+  if (profileDetailsSave) {
+    profileDetailsSave.disabled = true;
+    profileDetailsSave.textContent = "Saving...";
+  }
+
+  try {
+    let updated = currentUserProfile;
+    if (nextName !== updated.name) {
+      updated = await updateOwnProfile(updated, { name: nextName });
+    }
+    if (nextUsername !== updated.username) {
+      updated = await updateOwnUsername(updated, nextUsername);
+    }
+    currentUserProfile = updated;
+    updateAuthUI();
+    renderAdminOverview();
+    if (profileUsernameHint) {
+      profileUsernameHint.className = "field-hint field-hint--ok";
+      profileUsernameHint.textContent = `@${updated.username}`;
+    }
+    if (profileDetailsStatus) {
+      profileDetailsStatus.textContent = "Profile updated.";
+      profileDetailsStatus.hidden = false;
+    }
+  } catch (err) {
+    showError(profileDetailsError, err?.message || "Could not update profile.");
+  } finally {
+    if (profileDetailsSave) {
+      profileDetailsSave.disabled = false;
+      profileDetailsSave.textContent = "Save Changes";
+    }
+  }
+});
+
+profilePwToggleBtn?.addEventListener("click", () => {
+  if (!profilePwPanel) return;
+  const opening = profilePwPanel.hidden;
+  if (opening) {
+    resetProfilePasswordUI();
+    profilePwPanel.hidden = false;
+    profileCurrentPassword?.focus();
+  } else {
+    resetProfilePasswordUI();
+  }
+});
+
+[profilePwCancelBtn, profilePwCancel2Btn].forEach((btn) => {
+  btn?.addEventListener("click", () => resetProfilePasswordUI());
+});
+
+profilePwVerifyBtn?.addEventListener("click", async () => {
+  if (profilePwVerifyError) profilePwVerifyError.hidden = true;
+  const currentPw = profileCurrentPassword?.value || "";
+  if (!currentPw) {
+    showError(profilePwVerifyError, "Enter your current password.", profileCurrentPassword);
+    return;
+  }
+
+  profilePwVerifyBtn.disabled = true;
+  profilePwVerifyBtn.textContent = "Verifying...";
+
+  try {
+    await verifyCurrentPassword(currentPw);
+    if (profilePwVerifyStep) profilePwVerifyStep.hidden = true;
+    if (profilePwUpdateStep) profilePwUpdateStep.hidden = false;
+    if (profileCurrentPassword) profileCurrentPassword.value = "";
+    profileNewPassword?.focus();
+  } catch (err) {
+    const msg =
+      err?.code === "auth/wrong-password" || err?.code === "auth/invalid-credential"
+        ? "Incorrect current password."
+        : friendlyAuthError(err);
+    showError(profilePwVerifyError, msg, profileCurrentPassword);
+  } finally {
+    profilePwVerifyBtn.disabled = false;
+    profilePwVerifyBtn.textContent = "Verify Password";
+  }
+});
+
+profilePwUpdateStep?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (profilePwError) profilePwError.hidden = true;
+  if (profilePwStatus) profilePwStatus.hidden = true;
+
+  const newPw = profileNewPassword?.value || "";
+  const confirmPw = profileConfirmPassword?.value || "";
+
+  if (newPw.length < 6) {
+    showError(profilePwError, "New password must be at least 6 characters.", profileNewPassword);
+    return;
+  }
+  if (newPw !== confirmPw) {
+    showError(profilePwError, "Passwords do not match.", profileConfirmPassword);
+    return;
+  }
+
+  if (profilePwSaveBtn) {
+    profilePwSaveBtn.disabled = true;
+    profilePwSaveBtn.textContent = "Updating...";
+  }
+
+  try {
+    await changeAccountPassword(newPw);
+    resetProfilePasswordUI({ clearStatus: false });
+    if (profilePwStatus) {
+      profilePwStatus.textContent = "Password updated.";
+      profilePwStatus.hidden = false;
+    }
+  } catch (err) {
+    if (err?.code === "auth/requires-recent-login") {
+      if (profilePwVerifyStep) profilePwVerifyStep.hidden = false;
+      if (profilePwUpdateStep) profilePwUpdateStep.hidden = true;
+      showError(
+        profilePwVerifyError,
+        "Verification expired. Verify your current password again.",
+        profileCurrentPassword
+      );
+      return;
+    }
+    showError(profilePwError, friendlyAuthError(err), profileNewPassword);
+  } finally {
+    if (profilePwSaveBtn) {
+      profilePwSaveBtn.disabled = false;
+      profilePwSaveBtn.textContent = "Update Password";
+    }
+  }
 });
 
 function showError(el, message, focusTarget = null) {
@@ -3286,14 +3507,14 @@ clearHistoryBtn?.addEventListener("click", (event) => {
 // View Switching & Search
 // ===============================================================
 
-const VIEW_ORDER = ["home", "friends", "history", "settings"];
+const VIEW_ORDER = ["home", "friends", "history", "profile"];
 
 function getViewContainers() {
   return {
     home: homeView,
     friends: friendsView,
     history: historyView,
-    settings: settingsView,
+    profile: profileView,
   };
 }
 
@@ -3304,7 +3525,7 @@ function updateMobileNavPill(animate = true) {
   const padLeft = parseFloat(cs.paddingLeft) || 0;
   const padRight = parseFloat(cs.paddingRight) || 0;
   const gap = parseFloat(cs.columnGap || cs.gap) || 0;
-  const sampleBtn = mobileNavHome || mobileNavFriends || mobileNavHistory || mobileNavSettings;
+  const sampleBtn = mobileNavHome || mobileNavFriends || mobileNavHistory || mobileNavProfile;
   const btnCs = sampleBtn ? getComputedStyle(sampleBtn) : null;
   const btnBase = btnCs ? (parseFloat(btnCs.paddingLeft) || 0) + (parseFloat(btnCs.paddingRight) || 0) : 0;
 
@@ -3356,13 +3577,13 @@ if (mobileBottomNav && typeof ResizeObserver !== "undefined") {
 }
 
 function renderCurrentView() {
-  const isSettings = activeView === "settings";
+  const isProfile = activeView === "profile";
   if (homeView) homeView.hidden = activeView !== "home";
   if (friendsView) friendsView.hidden = activeView !== "friends";
   if (historyView) historyView.hidden = activeView !== "history";
-  if (settingsView) settingsView.hidden = !isSettings;
-  if (mobileSearchBar) mobileSearchBar.hidden = isSettings;
-  if (authBanner) authBanner.hidden = isCloudMode() || isSettings;
+  if (profileView) profileView.hidden = !isProfile;
+  if (mobileSearchBar) mobileSearchBar.hidden = isProfile;
+  if (authBanner) authBanner.hidden = isCloudMode() || isProfile;
 
   if (activeView === "friends") {
     if (emptyState) emptyState.hidden = true;
@@ -3372,9 +3593,10 @@ function renderCurrentView() {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
     renderHistory();
-  } else if (isSettings) {
+  } else if (isProfile) {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
+    populateProfileView();
   } else {
     renderPeople();
   }
@@ -3387,25 +3609,27 @@ function setActiveView(view) {
   const isHome = view === "home";
   const isFriends = view === "friends";
   const isHistory = view === "history";
-  const isSettings = view === "settings";
+  const isProfile = view === "profile";
 
   navHome?.classList.toggle("is-active", isHome);
   navFriends?.classList.toggle("is-active", isFriends);
   navHistory?.classList.toggle("is-active", isHistory);
+  navProfile?.classList.toggle("is-active", isProfile);
 
   mobileNavHome?.classList.toggle("is-active", isHome);
   mobileNavFriends?.classList.toggle("is-active", isFriends);
   mobileNavHistory?.classList.toggle("is-active", isHistory);
-  mobileNavSettings?.classList.toggle("is-active", isSettings);
+  mobileNavProfile?.classList.toggle("is-active", isProfile);
 
   [
     navHome,
     navFriends,
     navHistory,
+    navProfile,
     mobileNavHome,
     mobileNavFriends,
     mobileNavHistory,
-    mobileNavSettings,
+    mobileNavProfile,
   ].forEach((el) => el?.removeAttribute("aria-current"));
   if (isHome) {
     navHome?.setAttribute("aria-current", "page");
@@ -3416,8 +3640,9 @@ function setActiveView(view) {
   } else if (isHistory) {
     navHistory?.setAttribute("aria-current", "page");
     mobileNavHistory?.setAttribute("aria-current", "page");
-  } else if (isSettings) {
-    mobileNavSettings?.setAttribute("aria-current", "page");
+  } else if (isProfile) {
+    navProfile?.setAttribute("aria-current", "page");
+    mobileNavProfile?.setAttribute("aria-current", "page");
   }
 
   renderCurrentView();
@@ -3437,26 +3662,19 @@ navHistory?.addEventListener("click", (e) => {
   e.preventDefault();
   setActiveView("history");
 });
+navProfile?.addEventListener("click", (e) => {
+  e.preventDefault();
+  setActiveView("profile");
+});
 brandLink?.addEventListener("click", (e) => {
   e.preventDefault();
   setActiveView("home");
 });
 
-const mobileNavMediaQuery = window.matchMedia("(max-width: 640px)");
-mobileNavMediaQuery.addEventListener("change", (event) => {
-  if (!event.matches && activeView === "settings") {
-    setActiveView("home");
-  } else if (event.matches && settingsBackdrop && !settingsBackdrop.hidden) {
-    settingsModal.close();
-    setActiveView("settings");
-  }
-});
-
 mobileNavHome?.addEventListener("click", () => setActiveView("home"));
 mobileNavFriends?.addEventListener("click", () => setActiveView("friends"));
 mobileNavHistory?.addEventListener("click", () => setActiveView("history"));
-mobileNavSettings?.addEventListener("click", () => setActiveView("settings"));
-settingsTrigger?.addEventListener("click", () => settingsModal.open(settingsTrigger));
+mobileNavProfile?.addEventListener("click", () => setActiveView("profile"));
 
 function syncSearchInputs(value, source) {
   searchQuery = value;
@@ -3696,7 +3914,6 @@ async function loadAdminSnapshot() {
 
 function openAdminConsole(trigger = null) {
   if (!isAdminUser()) return;
-  settingsModal.close();
   authModal.close();
   setAdminTab(adminActiveTab || "overview");
   renderAdminOverview();
@@ -3706,9 +3923,7 @@ function openAdminConsole(trigger = null) {
   loadAdminSnapshot();
 }
 
-[settingsAdminBtn, pageSettingsAdminBtn, profileOpenAdminBtn].forEach((btn) => {
-  btn?.addEventListener("click", () => openAdminConsole(btn));
-});
+pageSettingsAdminBtn?.addEventListener("click", () => openAdminConsole(pageSettingsAdminBtn));
 
 adminTabOverview?.addEventListener("click", () => setAdminTab("overview"));
 adminTabUsers?.addEventListener("click", () => setAdminTab("users"));

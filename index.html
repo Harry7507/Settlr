@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=13" />
   <script>
     if (localStorage.getItem("settlr-theme") === "dark") {
       document.documentElement.setAttribute("data-theme", "dark");
@@ -48,15 +48,10 @@
           </li>
           <li><a href="#history" class="nav-link" id="nav-history">History</a></li>
           <li>
-            <button
-              type="button"
-              class="nav-link settings-trigger"
-              id="settings-trigger"
-              aria-haspopup="dialog"
-              aria-controls="settings-modal"
-            >
-              Settings
-            </button>
+            <a href="#profile" class="nav-link nav-link--profile" id="nav-profile">
+              <span class="nav-profile-logo nav-profile-logo--desktop" id="nav-profile-logo" aria-hidden="true"></span>
+              <span>Profile</span>
+            </a>
           </li>
         </ul>
       </nav>
@@ -235,14 +230,226 @@
         <p class="search-empty" id="history-empty" hidden>No transaction history yet.</p>
       </div>
 
-      <div class="settings-view" id="settings-view" hidden>
+      <div class="profile-view" id="profile-view" hidden>
         <div class="main-toolbar">
           <div class="toolbar-heading">
-            <h1 class="section-title">Settings</h1>
+            <h1 class="section-title">Profile</h1>
+            <span class="admin-badge" id="profile-view-admin-badge" hidden>Admin</span>
           </div>
         </div>
 
-        <div class="settings-page-list">
+        <div class="profile-page-stack">
+          <section class="settings-page-section" id="profile-guest-state">
+            <div class="profile-guest-card">
+              <div class="settings-item-info">
+                <span class="settings-item-label">Sign in to your Settlr ID</span>
+                <span class="settings-item-desc">
+                  Manage your photo, username, password, and synced friend ledgers from here.
+                </span>
+              </div>
+              <div class="admin-actions-row">
+                <button type="button" class="btn-primary btn-compact" id="profile-guest-login-btn">
+                  Log in
+                </button>
+                <button type="button" class="btn-secondary btn-compact" id="profile-guest-signup-btn">
+                  Sign up
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div id="profile-signed-state" hidden>
+            <section class="settings-page-section" aria-labelledby="profile-photo-heading">
+              <h2 class="settings-page-heading" id="profile-photo-heading">Profile Photo</h2>
+              <div class="profile-photo-row">
+                <div class="avatar-picker">
+                  <div class="person-avatar person-avatar--lg" id="profile-page-avatar"></div>
+                  <div class="avatar-picker-actions">
+                    <input
+                      type="file"
+                      id="profile-avatar-input"
+                      class="sr-only-input"
+                      accept="image/*"
+                    />
+                    <button type="button" class="btn-secondary btn-compact" id="profile-avatar-trigger">
+                      Change photo
+                    </button>
+                    <button type="button" class="btn-link-muted" id="profile-avatar-remove" hidden>
+                      Remove
+                    </button>
+                  </div>
+                </div>
+                <div class="profile-identity-summary">
+                  <span class="profile-identity-name" id="profile-page-display-name"></span>
+                  <span class="profile-identity-handle" id="profile-page-handle"></span>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-page-section" aria-labelledby="profile-identity-heading">
+              <h2 class="settings-page-heading" id="profile-identity-heading">Identity &amp; Username</h2>
+              <form class="profile-details-form" id="profile-details-form" novalidate>
+                <div class="field-group">
+                  <div class="outlined-field">
+                    <input
+                      type="text"
+                      class="field-input"
+                      id="profile-name-input"
+                      placeholder=" "
+                      autocomplete="name"
+                      maxlength="60"
+                    />
+                    <label class="outlined-label" for="profile-name-input">Display Name</label>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <div class="outlined-field">
+                    <input
+                      type="text"
+                      class="field-input"
+                      id="profile-username-input"
+                      placeholder=" "
+                      autocomplete="off"
+                      maxlength="24"
+                    />
+                    <label class="outlined-label" for="profile-username-input">Username</label>
+                  </div>
+                  <p class="field-hint" id="profile-username-hint">
+                    3–24 characters: lowercase letters, numbers, _ or .
+                  </p>
+                </div>
+
+                <p class="field-error" id="profile-details-error" hidden></p>
+                <p class="field-hint field-hint--ok" id="profile-details-status" hidden></p>
+
+                <div class="admin-actions-row">
+                  <button type="submit" class="btn-primary btn-compact" id="profile-details-save">
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+
+              <div class="profile-meta-list profile-meta-list--bordered">
+                <div class="profile-meta-row">
+                  <span class="profile-meta-label">Mobile</span>
+                  <span class="profile-meta-value" id="profile-phone-val"></span>
+                </div>
+                <div class="profile-meta-row">
+                  <span class="profile-meta-label">Email</span>
+                  <span class="profile-meta-value" id="profile-email-val"></span>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-page-section" aria-labelledby="profile-security-heading">
+              <h2 class="settings-page-heading" id="profile-security-heading">Security</h2>
+              <div class="settings-page-row">
+                <div class="settings-item-info">
+                  <span class="settings-item-label">Password</span>
+                  <span class="settings-item-desc">Requires one-time current password verification</span>
+                </div>
+                <button type="button" class="btn-secondary btn-compact" id="profile-pw-toggle-btn">
+                  Change
+                </button>
+              </div>
+
+              <div class="profile-pw-panel" id="profile-pw-panel" hidden>
+                <div id="profile-pw-verify-step">
+                  <div class="field-group">
+                    <div class="outlined-field">
+                      <input
+                        type="password"
+                        class="field-input"
+                        id="profile-current-password"
+                        placeholder=" "
+                        autocomplete="current-password"
+                      />
+                      <label class="outlined-label" for="profile-current-password">
+                        Current Password
+                      </label>
+                    </div>
+                    <p class="field-error" id="profile-pw-verify-error" hidden></p>
+                  </div>
+                  <div class="admin-actions-row">
+                    <button type="button" class="btn-primary btn-compact" id="profile-pw-verify-btn">
+                      Verify Password
+                    </button>
+                    <button type="button" class="btn-secondary btn-compact" id="profile-pw-cancel-btn">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+
+                <form id="profile-pw-update-step" novalidate hidden>
+                  <p class="profile-verified-pill" id="profile-pw-verified-pill">
+                    Verified once ✓ — choose your new password
+                  </p>
+                  <div class="field-group">
+                    <div class="outlined-field">
+                      <input
+                        type="password"
+                        class="field-input"
+                        id="profile-new-password"
+                        placeholder=" "
+                        autocomplete="new-password"
+                      />
+                      <label class="outlined-label" for="profile-new-password">New Password</label>
+                    </div>
+                  </div>
+                  <div class="field-group">
+                    <div class="outlined-field">
+                      <input
+                        type="password"
+                        class="field-input"
+                        id="profile-confirm-password"
+                        placeholder=" "
+                        autocomplete="new-password"
+                      />
+                      <label class="outlined-label" for="profile-confirm-password">
+                        Confirm New Password
+                      </label>
+                    </div>
+                  </div>
+                  <p class="field-error" id="profile-pw-error" hidden></p>
+                  <div class="admin-actions-row">
+                    <button type="submit" class="btn-primary btn-compact" id="profile-pw-save-btn">
+                      Update Password
+                    </button>
+                    <button type="button" class="btn-secondary btn-compact" id="profile-pw-cancel2-btn">
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+              <p class="field-hint field-hint--ok" id="profile-pw-status" hidden></p>
+            </section>
+
+            <section
+              class="settings-page-section"
+              id="page-settings-admin-section"
+              aria-labelledby="settings-admin-heading"
+              hidden
+            >
+              <h2 class="settings-page-heading" id="settings-admin-heading">Insider</h2>
+              <div class="settings-page-row">
+                <div class="settings-item-info">
+                  <span class="settings-item-label">Admin &amp; Insider Console</span>
+                  <span class="settings-item-desc">
+                    Users, links, feature flags &amp; diagnostics
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="btn-primary btn-compact"
+                  id="page-settings-admin-btn"
+                >
+                  Open
+                </button>
+              </div>
+            </section>
+          </div>
+
           <section class="settings-page-section" aria-labelledby="settings-appearance-heading">
             <h2 class="settings-page-heading" id="settings-appearance-heading">Appearance</h2>
             <div class="settings-page-row">
@@ -263,45 +470,10 @@
             </div>
           </section>
 
-          <section class="settings-page-section" aria-labelledby="settings-account-heading">
-            <h2 class="settings-page-heading" id="settings-account-heading">Account</h2>
-            <div class="settings-page-row">
-              <div class="settings-item-info">
-                <span class="settings-item-label">Settlr Account</span>
-                <span class="settings-item-desc" id="page-settings-account-desc">
-                  Local mode (not signed in)
-                </span>
-              </div>
-              <button
-                type="button"
-                class="btn-secondary btn-compact"
-                id="page-settings-account-btn"
-              >
-                Log in
-              </button>
-            </div>
-          </section>
-
-          <section
-            class="settings-page-section"
-            id="page-settings-admin-section"
-            aria-labelledby="settings-admin-heading"
-            hidden
-          >
-            <h2 class="settings-page-heading" id="settings-admin-heading">Insider</h2>
-            <div class="settings-page-row">
-              <div class="settings-item-info">
-                <span class="settings-item-label">Admin &amp; Insider Console</span>
-                <span class="settings-item-desc">
-                  Users, links, feature flags &amp; diagnostics
-                </span>
-              </div>
-              <button
-                type="button"
-                class="btn-primary btn-compact"
-                id="page-settings-admin-btn"
-              >
-                Open
+          <section class="settings-page-section" id="profile-session-section" hidden>
+            <div class="settings-page-row profile-logout-row">
+              <button type="button" class="btn-link-coral" id="profile-logout-btn">
+                Log Out
               </button>
             </div>
           </section>
@@ -359,22 +531,9 @@
       <span class="mobile-nav-label">History</span>
     </button>
 
-    <button type="button" class="mobile-nav-item" id="mobile-nav-settings" aria-label="Settings">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M12 15C13.66 15 15 13.66 15 12C15 10.34 13.66 9 12 9C10.34 9 9 10.34 9 12C9 13.66 10.34 15 12 15Z"
-          stroke="currentColor"
-          stroke-width="2"
-        />
-        <path
-          d="M19.4 15A1.65 1.65 0 0 0 19.73 16.82L19.79 16.88A2 2 0 1 1 16.96 19.71L16.9 19.65A1.65 1.65 0 0 0 15.08 19.32A1.65 1.65 0 0 0 14.08 20.83V21A2 2 0 1 1 10.08 21V20.91A1.65 1.65 0 0 0 9 19.4A1.65 1.65 0 0 0 7.18 19.73L7.12 19.79A2 2 0 1 1 4.29 16.96L4.35 16.9A1.65 1.65 0 0 0 4.68 15.08A1.65 1.65 0 0 0 3.17 14.08H3A2 2 0 1 1 3 10.08H3.09A1.65 1.65 0 0 0 4.6 9A1.65 1.65 0 0 0 4.27 7.18L4.21 7.12A2 2 0 1 1 7.04 4.29L7.1 4.35A1.65 1.65 0 0 0 8.92 4.68H9A1.65 1.65 0 0 0 10 3.17V3A2 2 0 1 1 14 3V3.09A1.65 1.65 0 0 0 15 4.6A1.65 1.65 0 0 0 16.82 4.27L16.88 4.21A2 2 0 1 1 19.71 7.04L19.65 7.1A1.65 1.65 0 0 0 19.32 8.92V9A1.65 1.65 0 0 0 20.83 10H21A2 2 0 1 1 21 14H20.91A1.65 1.65 0 0 0 19.4 15Z"
-          stroke="currentColor"
-          stroke-width="1.75"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      <span class="mobile-nav-label">Settings</span>
+    <button type="button" class="mobile-nav-item" id="mobile-nav-profile" aria-label="Profile">
+      <span class="nav-profile-logo" id="mobile-profile-logo" aria-hidden="true"></span>
+      <span class="mobile-nav-label">Profile</span>
     </button>
   </nav>
 
@@ -848,61 +1007,6 @@
           </div>
         </form>
       </div>
-
-      <!-- Signed-in Profile View -->
-      <div id="auth-profile-view" hidden>
-        <div class="modal-body">
-          <div class="avatar-picker">
-            <div class="person-avatar person-avatar--lg" id="profile-avatar-preview"></div>
-            <div class="avatar-picker-actions">
-              <input
-                type="file"
-                id="profile-avatar-input"
-                class="sr-only-input"
-                accept="image/*"
-              />
-              <button type="button" class="btn-secondary btn-compact" id="profile-avatar-trigger">
-                Change photo
-              </button>
-              <button type="button" class="btn-link-muted" id="profile-avatar-remove" hidden>
-                Remove
-              </button>
-            </div>
-          </div>
-
-          <div class="profile-meta-list">
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">Name</span>
-              <span class="profile-meta-value" id="profile-name-val"></span>
-            </div>
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">Username</span>
-              <span class="profile-meta-value" id="profile-username-val"></span>
-            </div>
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">Mobile</span>
-              <span class="profile-meta-value" id="profile-phone-val"></span>
-            </div>
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">Email</span>
-              <span class="profile-meta-value" id="profile-email-val"></span>
-            </div>
-            <div class="profile-meta-row" id="profile-role-row" hidden>
-              <span class="profile-meta-label">Role</span>
-              <span class="admin-badge" id="profile-admin-badge">Admin</span>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer modal-footer--between">
-          <button type="button" class="btn-link-coral" id="logout-btn">Log Out</button>
-          <div class="modal-footer-actions">
-            <button type="button" class="btn-primary btn-compact" id="profile-open-admin-btn" hidden>
-              Insider
-            </button>
-            <button type="button" class="btn-secondary" id="profile-done-btn">Done</button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -1157,82 +1261,6 @@
     </div>
   </div>
 
-  <div class="modal-backdrop modal-backdrop--sheet" id="settings-backdrop" hidden>
-    <div
-      class="modal-dialog modal-dialog--sheet"
-      id="settings-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="settings-modal-title"
-    >
-      <div class="modal-header">
-        <h2 class="modal-title" id="settings-modal-title">Settings</h2>
-        <button
-          type="button"
-          class="icon-close"
-          id="settings-close"
-          aria-label="Close settings"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M6 6L18 18M18 6L6 18"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-      </div>
-
-      <div class="modal-body">
-        <div class="settings-item">
-          <div class="settings-item-info">
-            <span class="settings-item-label" id="dark-mode-label">Dark Mode</span>
-            <span class="settings-item-desc">Switch page appearance</span>
-          </div>
-          <button
-            type="button"
-            class="theme-switch"
-            id="dark-mode-toggle"
-            role="switch"
-            aria-checked="false"
-            aria-labelledby="dark-mode-label"
-          >
-            <span class="theme-switch-thumb" aria-hidden="true"></span>
-          </button>
-        </div>
-
-        <div class="settings-item settings-item--account">
-          <div class="settings-item-info">
-            <span class="settings-item-label">Account</span>
-            <span class="settings-item-desc" id="settings-account-desc">
-              Local mode (not signed in)
-            </span>
-          </div>
-          <button type="button" class="btn-secondary btn-compact" id="settings-account-btn">
-            Log in
-          </button>
-        </div>
-
-        <div class="settings-item settings-item--account" id="settings-admin-row" hidden>
-          <div class="settings-item-info">
-            <span class="settings-item-label">Insider Console</span>
-            <span class="settings-item-desc">Admin users, links &amp; controls</span>
-          </div>
-          <button type="button" class="btn-primary btn-compact" id="settings-admin-btn">
-            Open
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Admin & Insider Console Modal -->
   <div class="modal-backdrop modal-backdrop--sheet" id="admin-backdrop" hidden>
     <div
@@ -1449,6 +1477,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>

@@ -6,6 +6,9 @@ import {
   signOut,
   deleteUser,
   onAuthStateChanged,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
   getFirestore,
@@ -362,6 +365,78 @@ export async function updateOwnProfile(profile, updates) {
     avatarColorIndex: nextColor,
     updatedAt: now,
   };
+}
+
+export async function updateOwnUsername(profile, rawNewUsername) {
+  if (!profile?.uid) throw new Error("Not signed in.");
+  const nextUsername = normalizeUsername(rawNewUsername);
+  if (!isValidUsername(nextUsername)) {
+    throw new Error("Username must be 3–24 characters (lowercase letters, numbers, _ or .).");
+  }
+  if (nextUsername === profile.username) {
+    return profile;
+  }
+
+  const nextRef = doc(db, "usernames", nextUsername);
+  const existingSnap = await getDoc(nextRef);
+  if (existingSnap.exists()) {
+    throw new Error("This username is already taken.");
+  }
+
+  const now = Date.now();
+  const batch = writeBatch(db);
+  batch.set(nextRef, {
+    uid: profile.uid,
+    username: nextUsername,
+    email: profile.email,
+    phone: profile.phone,
+    name: profile.name,
+    avatar: profile.avatar || null,
+    avatarColorIndex: profile.avatarColorIndex ?? 0,
+  });
+  if (profile.username) {
+    batch.delete(doc(db, "usernames", profile.username));
+  }
+  batch.update(doc(db, "users", profile.uid), {
+    username: nextUsername,
+    updatedAt: now,
+  });
+  if (profile.phone) {
+    batch.update(doc(db, "phones", profile.phone), {
+      username: nextUsername,
+    });
+  }
+  await batch.commit();
+
+  return {
+    ...profile,
+    username: nextUsername,
+    updatedAt: now,
+  };
+}
+
+export async function verifyCurrentPassword(currentPassword) {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw new Error("No active signed-in account.");
+  }
+  if (!currentPassword) {
+    throw new Error("Enter your current password.");
+  }
+  const credential = EmailAuthProvider.credential(user.email, currentPassword);
+  await reauthenticateWithCredential(user, credential);
+  return true;
+}
+
+export async function changeAccountPassword(newPassword) {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No active signed-in account.");
+  }
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error("New password must be at least 6 characters.");
+  }
+  await updatePassword(user, newPassword);
 }
 
 export function subscribeUserFriends(uid, onUpdate, onError) {

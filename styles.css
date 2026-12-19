@@ -1653,10 +1653,15 @@ textarea {
 .home-view[hidden],
 .friends-view[hidden],
 .history-view[hidden],
-.settings-view[hidden],
+.profile-view[hidden],
 .friend-requests-section[hidden],
 .auth-guest-view[hidden],
-#auth-profile-view[hidden],
+#profile-signed-state[hidden],
+#profile-guest-state[hidden],
+#profile-pw-panel[hidden],
+#profile-pw-verify-step[hidden],
+#profile-pw-update-step[hidden],
+#profile-session-section[hidden],
 #signup-form[hidden],
 #login-form[hidden],
 #signup-step-1[hidden],
@@ -2032,15 +2037,124 @@ textarea {
 .home-view.is-entering-right,
 .friends-view.is-entering-right,
 .history-view.is-entering-right,
-.settings-view.is-entering-right {
+.profile-view.is-entering-right {
   animation: pageEnterFromRight 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .home-view.is-entering-left,
 .friends-view.is-entering-left,
 .history-view.is-entering-left,
-.settings-view.is-entering-left {
+.profile-view.is-entering-left {
   animation: pageEnterFromLeft 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nav-link--profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.nav-profile-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 0.62rem;
+  font-weight: 700;
+  background-color: var(--avatar-bg, transparent);
+  color: var(--avatar-fg, currentColor);
+}
+
+.nav-profile-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 560px;
+}
+
+.profile-guest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-photo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-identity-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.profile-identity-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.profile-identity-handle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--brand-teal);
+}
+
+.profile-details-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 6px 0 12px;
+}
+
+.profile-meta-list--bordered {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.profile-pw-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-verified-pill {
+  margin: 0 0 12px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--teal-soft);
+  color: var(--brand-teal);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.profile-logout-row {
+  border-bottom: none;
+  padding-top: 4px;
 }
 
 @keyframes pageEnterFromRight {
@@ -2069,11 +2183,11 @@ textarea {
   .home-view.is-entering-right,
   .friends-view.is-entering-right,
   .history-view.is-entering-right,
-  .settings-view.is-entering-right,
+  .profile-view.is-entering-right,
   .home-view.is-entering-left,
   .friends-view.is-entering-left,
   .history-view.is-entering-left,
-  .settings-view.is-entering-left {
+  .profile-view.is-entering-left {
     animation: none;
   }
 
@@ -2104,9 +2218,7 @@ textarea {
 
 .admin-badge[hidden],
 .admin-panel[hidden],
-#profile-role-row[hidden],
-#profile-open-admin-btn[hidden],
-#settings-admin-row[hidden],
+#profile-view-admin-badge[hidden],
 #page-settings-admin-section[hidden],
 .app-config-banner[hidden] {
   display: none;
@@ -2336,9 +2448,7 @@ textarea {
 
 .admin-badge[hidden],
 .admin-panel[hidden],
-#profile-role-row[hidden],
-#profile-open-admin-btn[hidden],
-#settings-admin-row[hidden],
+#profile-view-admin-badge[hidden],
 #page-settings-admin-section[hidden],
 .app-config-banner[hidden] {
   display: none;

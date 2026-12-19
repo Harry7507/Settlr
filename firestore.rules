@@ -9,7 +9,7 @@ rules_version = '2';
 // Fields:
 //   - uid: string (required, immutable, == userId)
 //   - name: string (required, 1..60 chars)
-//   - username: string (required, immutable, ^[a-z0-9_.]{3,24}$)
+//   - username: string (required, ^[a-z0-9_.]{3,24}$)
 //   - phone: string (required, immutable, ^[+0-9]{7,20}$)
 //   - email: string (required, immutable, 3..120 chars)
 //   - avatar: string | null (optional, <= 150000 chars)
@@ -40,7 +40,7 @@ rules_version = '2';
 //   - uid: string (required, immutable, == request.auth.uid on create)
 //   - phone: string (required, immutable, == phoneKey)
 //   - email: string (required, immutable, 3..120 chars)
-//   - username: string (required, immutable, ^[a-z0-9_.]{3,24}$)
+//   - username: string (required, ^[a-z0-9_.]{3,24}$)
 //   - name: string (required, 1..60 chars)
 //   - avatar: string | null (required, <= 150000 chars)
 //   - avatarColorIndex: int (required, 0..19)
@@ -406,7 +406,7 @@ service cloud.firestore {
                        isValidUser(request.resource.data, userId);
       allow update: if (isOwner(userId) || isAdmin()) &&
                        isValidUser(request.resource.data, userId) &&
-                       areImmutableFieldsUnchanged(['uid', 'email', 'username', 'phone', 'createdAt']);
+                       areImmutableFieldsUnchanged(['uid', 'email', 'phone', 'createdAt']);
       allow delete: if isAdmin();
 
       // 4. User's personal friends list
@@ -442,7 +442,12 @@ service cloud.firestore {
                        uidNotModified() &&
                        isValidUsernameDoc(request.resource.data, usernameKey) &&
                        areImmutableFieldsUnchanged(['uid', 'username', 'email', 'phone']);
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() ||
+                       (
+                         isAuthenticated() &&
+                         resource != null &&
+                         resource.data.uid == request.auth.uid
+                       );
     }
 
     // 3. Exact-match phone lookup (login resolution, availability, friend search)
@@ -456,7 +461,7 @@ service cloud.firestore {
       allow update: if isDocOwner() &&
                        uidNotModified() &&
                        isValidPhoneDoc(request.resource.data, phoneKey) &&
-                       areImmutableFieldsUnchanged(['uid', 'phone', 'email', 'username']);
+                       areImmutableFieldsUnchanged(['uid', 'phone', 'email']);
       allow delete: if isAdmin();
     }
 
