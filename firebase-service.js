@@ -331,6 +331,32 @@ export async function adminDeleteLinkAndTransactions(linkId) {
   await deleteDoc(doc(db, "links", linkId));
 }
 
+async function syncProfileInUserLinks(nextProfile, now = Date.now()) {
+  if (!nextProfile?.uid) return;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "links"), where("users", "array-contains", nextProfile.uid))
+    );
+    if (snap.empty) return;
+    const batch = writeBatch(db);
+    snap.forEach((docSnap) => {
+      batch.update(docSnap.ref, {
+        [`profiles.${nextProfile.uid}`]: {
+          uid: nextProfile.uid,
+          name: nextProfile.name,
+          username: nextProfile.username,
+          avatar: nextProfile.avatar || null,
+          avatarColorIndex: nextProfile.avatarColorIndex ?? 0,
+        },
+        updatedAt: now,
+      });
+    });
+    await batch.commit();
+  } catch {
+    // Non-fatal: link profile sync can retry on next update
+  }
+}
+
 export async function updateOwnProfile(profile, updates) {
   if (!profile?.uid) return null;
   const nextName = typeof updates.name === "string" ? updates.name.trim() : profile.name;
@@ -360,13 +386,15 @@ export async function updateOwnProfile(profile, updates) {
   });
   await batch.commit();
 
-  return {
+  const nextProfile = {
     ...profile,
     name: nextName,
     avatar: nextAvatar,
     avatarColorIndex: nextColor,
     updatedAt: now,
   };
+  await syncProfileInUserLinks(nextProfile, now);
+  return nextProfile;
 }
 
 export async function updateOwnUsername(profile, rawNewUsername) {
@@ -410,11 +438,13 @@ export async function updateOwnUsername(profile, rawNewUsername) {
   }
   await batch.commit();
 
-  return {
+  const nextProfile = {
     ...profile,
     username: nextUsername,
     updatedAt: now,
   };
+  await syncProfileInUserLinks(nextProfile, now);
+  return nextProfile;
 }
 
 export async function updateOwnPhone(profile, rawNewPhone) {

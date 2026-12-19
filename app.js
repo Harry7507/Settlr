@@ -46,7 +46,7 @@ import {
   fetchAdminInsiderSnapshot,
   adminCleanupUserDocs,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=15";
+} from "./firebase-service.js?v=16";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -174,9 +174,6 @@ const addFriendForm = document.querySelector("#add-friend-form");
 const addFriendSubtitle = document.querySelector("#add-friend-subtitle");
 const addFriendSubmitBtn = document.querySelector("#add-friend-submit");
 const addPersonAvatarPreview = document.querySelector("#add-person-avatar-preview");
-const personAvatarInput = document.querySelector("#person-avatar-input");
-const personAvatarTrigger = document.querySelector("#person-avatar-trigger");
-const personAvatarRemove = document.querySelector("#person-avatar-remove");
 const personAvatarHint = document.querySelector("#person-avatar-hint");
 const friendLookupGroup = document.querySelector("#friend-lookup-group");
 const friendLookupInput = document.querySelector("#friend-lookup-input");
@@ -190,9 +187,7 @@ const friendSettingsClose = document.querySelector("#friend-settings-close");
 const friendSettingsForm = document.querySelector("#friend-settings-form");
 const friendSettingsSubtitle = document.querySelector("#friend-settings-subtitle");
 const fsAvatarPreview = document.querySelector("#fs-avatar-preview");
-const fsAvatarInput = document.querySelector("#fs-avatar-input");
-const fsAvatarTrigger = document.querySelector("#fs-avatar-trigger");
-const fsAvatarRemove = document.querySelector("#fs-avatar-remove");
+const fsAvatarHint = document.querySelector("#fs-avatar-hint");
 const fsNameInput = document.querySelector("#fs-name-input");
 const fsNameError = document.querySelector("#fs-name-error");
 const fsOnHomeToggle = document.querySelector("#fs-on-home-toggle");
@@ -296,9 +291,6 @@ const personHistoryBackdrop = document.querySelector("#person-history-backdrop")
 const personHistoryAvatar = document.querySelector("#person-history-avatar");
 const personHistoryTitle = document.querySelector("#person-history-title");
 const personHistorySubtitle = document.querySelector("#person-history-subtitle");
-const personHistoryAvatarInput = document.querySelector("#person-history-avatar-input");
-const personHistoryPhotoBtn = document.querySelector("#person-history-photo-btn");
-const personHistoryPhotoRemove = document.querySelector("#person-history-photo-remove");
 const personHistoryFavorite = document.querySelector("#person-history-favorite");
 const personHistoryClose = document.querySelector("#person-history-close");
 const personHistoryList = document.querySelector("#person-history-list");
@@ -342,12 +334,10 @@ let cloudUnsubs = [];
 let activeView = "home";
 let searchQuery = "";
 let activeTx = null;
-let pendingAvatarDataUrl = null;
 let pendingAvatarColorIndex = 0;
 let pendingLookupUser = null;
 let lookupDebounceTimer = null;
 let fsFriendId = null;
-let fsDraftAvatar = null;
 let fsDraftOnHome = true;
 let fsDraftFavorite = false;
 let activeHistoryFriendId = null;
@@ -728,7 +718,7 @@ function getAllFriends() {
       const otherUid = friend.linkedUid;
       const remoteProfile = linked?.profiles?.[otherUid] || null;
       const linkStatus = linked ? linked.status : friend.linkStatus || "unlinked";
-      const displayAvatar = friend.avatar || remoteProfile?.avatar || null;
+      const displayAvatar = friend.linkedUid ? remoteProfile?.avatar || null : null;
       return {
         ...friend,
         linkStatus,
@@ -748,7 +738,7 @@ function getAllFriends() {
     linkStatus: "unlinked",
     onHome: localPeople.some((p) => p.id === d.id),
     favorite: Boolean(d.favorite),
-    avatar: d.avatar || null,
+    avatar: null,
     avatarColorIndex: getAvatarColorIndex(d),
   }));
 }
@@ -2124,22 +2114,24 @@ async function setFriendOnHome(friend, onHome) {
 
 function updateAddFriendAvatarUI() {
   renderAvatarContent(addPersonAvatarPreview, {
-    name: personNameInput?.value || "",
-    avatar: pendingAvatarDataUrl,
-    avatarColorIndex: pendingAvatarColorIndex,
+    name: personNameInput?.value || pendingLookupUser?.name || "",
+    avatar: pendingLookupUser?.avatar || null,
+    avatarColorIndex: pendingLookupUser?.avatarColorIndex ?? pendingAvatarColorIndex,
   });
-  const hasAvatar = Boolean(pendingAvatarDataUrl);
-  if (personAvatarTrigger) {
-    personAvatarTrigger.textContent = hasAvatar ? "Change photo" : "Add photo";
+  if (personAvatarHint) {
+    if (pendingLookupUser?.avatar) {
+      personAvatarHint.textContent = `Showing @${pendingLookupUser.username}'s profile photo.`;
+    } else if (pendingLookupUser) {
+      personAvatarHint.textContent = `@${pendingLookupUser.username} hasn't set a photo — using initials.`;
+    } else {
+      personAvatarHint.textContent = "Local contacts always show initials.";
+    }
   }
-  if (personAvatarRemove) personAvatarRemove.hidden = !hasAvatar;
-  if (personAvatarHint) personAvatarHint.hidden = hasAvatar;
 }
 
 function openAddFriendModal(trigger) {
   if (personNameInput) personNameInput.value = "";
   if (friendLookupInput) friendLookupInput.value = "";
-  if (personAvatarInput) personAvatarInput.value = "";
   if (personNameError) personNameError.hidden = true;
   if (friendLookupStatus) friendLookupStatus.hidden = true;
   if (friendLookupGroup) friendLookupGroup.hidden = !isCloudMode();
@@ -2149,7 +2141,6 @@ function openAddFriendModal(trigger) {
       : "Add a friend locally (log in to link across devices)";
   }
   pendingLookupUser = null;
-  pendingAvatarDataUrl = null;
   pendingAvatarColorIndex = getNextAvatarColorIndex();
   updateAddFriendAvatarUI();
   addFriendModal.open(trigger);
@@ -2158,12 +2149,13 @@ function openAddFriendModal(trigger) {
 addFriendBtn?.addEventListener("click", () => openAddFriendModal(addFriendBtn));
 
 personNameInput?.addEventListener("input", () => {
-  if (!pendingAvatarDataUrl) updateAddFriendAvatarUI();
+  updateAddFriendAvatarUI();
 });
 
 friendLookupInput?.addEventListener("input", () => {
   const val = friendLookupInput.value.trim();
   pendingLookupUser = null;
+  updateAddFriendAvatarUI();
   clearTimeout(lookupDebounceTimer);
 
   if (!val || !isCloudMode()) {
@@ -2193,10 +2185,11 @@ friendLookupInput?.addEventListener("input", () => {
         }
         if (personNameInput && !personNameInput.value.trim()) {
           personNameInput.value = found.name;
-          updateAddFriendAvatarUI();
         }
+        updateAddFriendAvatarUI();
       } else {
         pendingLookupUser = null;
+        updateAddFriendAvatarUI();
         if (friendLookupStatus) {
           friendLookupStatus.textContent =
             "No registered user found — will add locally on your screen.";
@@ -2208,24 +2201,6 @@ friendLookupInput?.addEventListener("input", () => {
       pendingLookupUser = null;
     }
   }, 320);
-});
-
-personAvatarTrigger?.addEventListener("click", () => personAvatarInput?.click());
-personAvatarInput?.addEventListener("change", async () => {
-  const file = personAvatarInput.files?.[0];
-  if (!file) return;
-  try {
-    pendingAvatarDataUrl = await resizeAvatarFile(file);
-    updateAddFriendAvatarUI();
-  } catch {
-    showError(personNameError, "Please choose a valid image file.");
-  }
-});
-
-personAvatarRemove?.addEventListener("click", () => {
-  pendingAvatarDataUrl = null;
-  if (personAvatarInput) personAvatarInput.value = "";
-  updateAddFriendAvatarUI();
 });
 
 addFriendForm?.addEventListener("submit", async (event) => {
@@ -2304,7 +2279,7 @@ addFriendForm?.addEventListener("submit", async (event) => {
         linkStatus: linkObj ? linkObj.status : "unlinked",
         onHome: true,
         favorite: false,
-        avatar: pendingAvatarDataUrl || resolvedUser?.avatar || null,
+        avatar: resolvedUser?.avatar || null,
         avatarColorIndex: resolvedUser?.avatarColorIndex ?? pendingAvatarColorIndex,
         createdAt: now,
         updatedAt: now,
@@ -2314,7 +2289,7 @@ addFriendForm?.addEventListener("submit", async (event) => {
       const newLocalFriend = {
         id,
         name: rawName,
-        avatar: pendingAvatarDataUrl,
+        avatar: null,
         avatarColorIndex: pendingAvatarColorIndex,
         favorite: false,
         onHome: true,
@@ -2325,7 +2300,7 @@ addFriendForm?.addEventListener("submit", async (event) => {
       localPeople.unshift({
         id,
         name: rawName,
-        avatar: pendingAvatarDataUrl,
+        avatar: null,
         avatarColorIndex: pendingAvatarColorIndex,
         favorite: false,
       });
@@ -2521,9 +2496,20 @@ function renderFriendsView() {
 
 function updateFsModalState(friend) {
   if (!friend) return;
-  renderAvatarContent(fsAvatarPreview, { ...friend, name: fsNameInput?.value || friend.name, avatar: fsDraftAvatar });
-  if (fsAvatarTrigger) fsAvatarTrigger.textContent = fsDraftAvatar ? "Change photo" : "Add photo";
-  if (fsAvatarRemove) fsAvatarRemove.hidden = !fsDraftAvatar;
+  renderAvatarContent(fsAvatarPreview, { ...friend, name: fsNameInput?.value || friend.name });
+  if (fsAvatarHint) {
+    if (friend.linkedUid && friend.avatar) {
+      fsAvatarHint.textContent = friend.username
+        ? `Photo synced from @${friend.username}'s profile.`
+        : "Photo synced from linked profile.";
+    } else if (friend.linkedUid) {
+      fsAvatarHint.textContent = friend.username
+        ? `@${friend.username} hasn't set a photo — showing initials.`
+        : "Showing initials until this friend uploads a photo.";
+    } else {
+      fsAvatarHint.textContent = "Local contact — always shows initials.";
+    }
+  }
 
   fsOnHomeToggle?.setAttribute("aria-checked", String(fsDraftOnHome));
   fsFavoriteToggle?.setAttribute("aria-checked", String(fsDraftFavorite));
@@ -2570,14 +2556,12 @@ function openFriendSettingsModal(friendId, trigger) {
   if (!friend) return;
 
   fsFriendId = friend.id;
-  fsDraftAvatar = friend.avatar || null;
   fsDraftOnHome = Boolean(friend.onHome);
   fsDraftFavorite = Boolean(friend.favorite);
 
   if (fsNameInput) fsNameInput.value = friend.name;
   if (fsNameError) fsNameError.hidden = true;
   if (fsLinkError) fsLinkError.hidden = true;
-  if (fsAvatarInput) fsAvatarInput.value = "";
   if (friendSettingsSubtitle) {
     friendSettingsSubtitle.textContent = friend.username
       ? `@${friend.username}`
@@ -2596,26 +2580,6 @@ fsOnHomeToggle?.addEventListener("click", () => {
 fsFavoriteToggle?.addEventListener("click", () => {
   fsDraftFavorite = !fsDraftFavorite;
   fsFavoriteToggle.setAttribute("aria-checked", String(fsDraftFavorite));
-});
-
-fsAvatarTrigger?.addEventListener("click", () => fsAvatarInput?.click());
-fsAvatarInput?.addEventListener("change", async () => {
-  const file = fsAvatarInput.files?.[0];
-  if (!file) return;
-  try {
-    fsDraftAvatar = await resizeAvatarFile(file);
-    const friend = getAllFriends().find((f) => f.id === fsFriendId);
-    if (friend) updateFsModalState(friend);
-  } catch {
-    showError(fsNameError, "Please choose a valid image file.");
-  }
-});
-
-fsAvatarRemove?.addEventListener("click", () => {
-  fsDraftAvatar = null;
-  if (fsAvatarInput) fsAvatarInput.value = "";
-  const friend = getAllFriends().find((f) => f.id === fsFriendId);
-  if (friend) updateFsModalState(friend);
 });
 
 fsSendLinkBtn?.addEventListener("click", async () => {
@@ -2656,6 +2620,7 @@ fsSendLinkBtn?.addEventListener("click", async () => {
       linkStatus: link.status,
       username: found.username,
       phone: found.phone || friend.phone || null,
+      avatar: found.avatar || null,
     });
   } catch (err) {
     showError(fsLinkError, err?.message || "Could not send link request.");
@@ -2676,6 +2641,7 @@ fsUnlinkBtn?.addEventListener("click", async () => {
       linkedUid: null,
       linkId: null,
       linkStatus: "unlinked",
+      avatar: null,
     });
   } catch (err) {
     showError(fsLinkError, err?.message || "Could not unlink account.");
@@ -2733,7 +2699,6 @@ friendSettingsForm?.addEventListener("submit", async (event) => {
   if (isCloudMode()) {
     await updateUserFriendFields(currentUserProfile.uid, friend.id, {
       name: newName,
-      avatar: fsDraftAvatar,
       onHome: fsDraftOnHome,
       favorite: fsDraftFavorite,
     });
@@ -2741,17 +2706,17 @@ friendSettingsForm?.addEventListener("submit", async (event) => {
     const dirItem = localDirectory.find((d) => d.id === friend.id);
     if (dirItem) {
       dirItem.name = newName;
-      dirItem.avatar = fsDraftAvatar;
+      dirItem.avatar = null;
       dirItem.favorite = fsDraftFavorite;
       dirItem.onHome = fsDraftOnHome;
       dirItem.updatedAt = Date.now();
       saveLocalDirectory();
     }
-    await setFriendOnHome({ ...friend, name: newName, avatar: fsDraftAvatar, favorite: fsDraftFavorite }, fsDraftOnHome);
+    await setFriendOnHome({ ...friend, name: newName, avatar: null, favorite: fsDraftFavorite }, fsDraftOnHome);
     const homePerson = localPeople.find((p) => p.id === friend.id);
     if (homePerson) {
       homePerson.name = newName;
-      homePerson.avatar = fsDraftAvatar;
+      homePerson.avatar = null;
       homePerson.favorite = fsDraftFavorite;
       saveLocalPeople();
     }
@@ -3541,12 +3506,6 @@ function renderPersonHistoryModal(friend) {
     personHistoryFavorite.title = isFavorite ? "Remove from favorites" : "Mark as favorite";
   }
 
-  const hasAvatar = Boolean(friend.avatar);
-  if (personHistoryPhotoBtn) {
-    personHistoryPhotoBtn.textContent = hasAvatar ? "Change photo" : "Add photo";
-  }
-  if (personHistoryPhotoRemove) personHistoryPhotoRemove.hidden = !hasAvatar;
-
   personHistoryList.innerHTML = "";
   derived.entriesNewestFirst.forEach((entry) => {
     personHistoryList.appendChild(createHistoryRow(entry, { showPersonName: false }));
@@ -3564,7 +3523,6 @@ function openPersonHistoryModal(friendId, trigger) {
   const friend = getAllFriends().find((f) => f.id === friendId);
   if (!friend) return;
   activeHistoryFriendId = friendId;
-  if (personHistoryAvatarInput) personHistoryAvatarInput.value = "";
   renderPersonHistoryModal(friend);
   personHistoryModal.open(trigger);
 }
@@ -3583,8 +3541,6 @@ function refreshOpenFriendModals() {
   }
 }
 
-personHistoryPhotoBtn?.addEventListener("click", () => personHistoryAvatarInput?.click());
-
 personHistoryFavorite?.addEventListener("click", async () => {
   const friend = getAllFriends().find((f) => f.id === activeHistoryFriendId);
   if (!friend) return;
@@ -3601,55 +3557,6 @@ personHistoryFavorite?.addEventListener("click", async () => {
     const homePerson = localPeople.find((p) => p.id === friend.id);
     if (homePerson) {
       homePerson.favorite = nextFav;
-      saveLocalPeople();
-    }
-    renderCurrentView();
-    refreshOpenFriendModals();
-  }
-});
-
-personHistoryAvatarInput?.addEventListener("change", async () => {
-  const friend = getAllFriends().find((f) => f.id === activeHistoryFriendId);
-  const file = personHistoryAvatarInput.files?.[0];
-  if (!friend || !file) return;
-  try {
-    const dataUrl = await resizeAvatarFile(file);
-    if (isCloudMode()) {
-      await updateUserFriendFields(currentUserProfile.uid, friend.id, { avatar: dataUrl });
-    } else {
-      const dirItem = localDirectory.find((d) => d.id === friend.id);
-      if (dirItem) {
-        dirItem.avatar = dataUrl;
-        saveLocalDirectory();
-      }
-      const homePerson = localPeople.find((p) => p.id === friend.id);
-      if (homePerson) {
-        homePerson.avatar = dataUrl;
-        saveLocalPeople();
-      }
-      renderCurrentView();
-      refreshOpenFriendModals();
-    }
-  } catch {
-    // ignore
-  }
-});
-
-personHistoryPhotoRemove?.addEventListener("click", async () => {
-  const friend = getAllFriends().find((f) => f.id === activeHistoryFriendId);
-  if (!friend) return;
-  if (personHistoryAvatarInput) personHistoryAvatarInput.value = "";
-  if (isCloudMode()) {
-    await updateUserFriendFields(currentUserProfile.uid, friend.id, { avatar: null });
-  } else {
-    const dirItem = localDirectory.find((d) => d.id === friend.id);
-    if (dirItem) {
-      dirItem.avatar = null;
-      saveLocalDirectory();
-    }
-    const homePerson = localPeople.find((p) => p.id === friend.id);
-    if (homePerson) {
-      homePerson.avatar = null;
       saveLocalPeople();
     }
     renderCurrentView();

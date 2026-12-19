@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
   <script>
     if (localStorage.getItem("settlr-theme") === "dark") {
       document.documentElement.setAttribute("data-theme", "dark");
@@ -711,19 +711,9 @@
           <div class="avatar-picker">
             <div class="person-avatar person-avatar--lg" id="add-person-avatar-preview"></div>
             <div class="avatar-picker-actions">
-              <input
-                type="file"
-                id="person-avatar-input"
-                class="sr-only-input"
-                accept="image/*"
-              />
-              <button type="button" class="btn-secondary btn-compact" id="person-avatar-trigger">
-                Add photo
-              </button>
-              <button type="button" class="btn-link-muted" id="person-avatar-remove" hidden>
-                Remove
-              </button>
-              <span class="avatar-picker-hint" id="person-avatar-hint">Optional</span>
+              <span class="avatar-picker-hint" id="person-avatar-hint">
+                Local contacts show initials; linked accounts show their profile photo.
+              </span>
             </div>
           </div>
 
@@ -804,18 +794,9 @@
           <div class="avatar-picker">
             <div class="person-avatar person-avatar--lg" id="fs-avatar-preview"></div>
             <div class="avatar-picker-actions">
-              <input
-                type="file"
-                id="fs-avatar-input"
-                class="sr-only-input"
-                accept="image/*"
-              />
-              <button type="button" class="btn-secondary btn-compact" id="fs-avatar-trigger">
-                Add photo
-              </button>
-              <button type="button" class="btn-link-muted" id="fs-avatar-remove" hidden>
-                Remove
-              </button>
+              <span class="avatar-picker-hint" id="fs-avatar-hint">
+                Initials logo (photo syncs only when uploaded by this person).
+              </span>
             </div>
           </div>
 
@@ -1196,25 +1177,6 @@
           <div class="modal-header-text">
             <h2 class="modal-title" id="person-history-title"></h2>
             <p class="modal-subtitle" id="person-history-subtitle"></p>
-            <div class="person-photo-actions">
-              <input
-                type="file"
-                id="person-history-avatar-input"
-                class="sr-only-input"
-                accept="image/*"
-              />
-              <button type="button" class="btn-link-accent" id="person-history-photo-btn">
-                Add photo
-              </button>
-              <button
-                type="button"
-                class="btn-link-muted"
-                id="person-history-photo-remove"
-                hidden
-              >
-                Remove photo
-              </button>
-            </div>
           </div>
         </div>
         <div class="modal-header-actions">
@@ -1578,6 +1540,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=16"></script>
 </body>
 </html>
