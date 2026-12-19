@@ -12,6 +12,7 @@
     "location": "asia-south1"
   },
   "hosting": {
+    "site": "getsettlr",
     "public": ".",
     "ignore": [
       "firebase.json",
