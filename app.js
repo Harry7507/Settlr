@@ -13,6 +13,9 @@ import {
   fetchUserProfile,
   updateOwnProfile,
   updateOwnUsername,
+  updateOwnPhone,
+  syncUserEmailDocs,
+  changeAccountEmail,
   verifyCurrentPassword,
   changeAccountPassword,
   subscribeUserFriends,
@@ -43,7 +46,7 @@ import {
   fetchAdminInsiderSnapshot,
   adminCleanupUserDocs,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=13";
+} from "./firebase-service.js?v=15";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -81,9 +84,19 @@ const profileDetailsForm = document.querySelector("#profile-details-form");
 const profileNameInput = document.querySelector("#profile-name-input");
 const profileUsernameInput = document.querySelector("#profile-username-input");
 const profileUsernameHint = document.querySelector("#profile-username-hint");
+const profilePhoneInput = document.querySelector("#profile-phone-input");
+const profilePhoneHint = document.querySelector("#profile-phone-hint");
 const profileDetailsError = document.querySelector("#profile-details-error");
 const profileDetailsStatus = document.querySelector("#profile-details-status");
 const profileDetailsSave = document.querySelector("#profile-details-save");
+const profileEmailToggleBtn = document.querySelector("#profile-email-toggle-btn");
+const profileEmailPanel = document.querySelector("#profile-email-panel");
+const profileNewEmail = document.querySelector("#profile-new-email");
+const profileEmailPassword = document.querySelector("#profile-email-password");
+const profileEmailError = document.querySelector("#profile-email-error");
+const profileEmailSaveBtn = document.querySelector("#profile-email-save-btn");
+const profileEmailCancelBtn = document.querySelector("#profile-email-cancel-btn");
+const profileEmailStatus = document.querySelector("#profile-email-status");
 const profilePwToggleBtn = document.querySelector("#profile-pw-toggle-btn");
 const profilePwPanel = document.querySelector("#profile-pw-panel");
 const profilePwVerifyStep = document.querySelector("#profile-pw-verify-step");
@@ -229,7 +242,6 @@ const signupSubmitBtn = document.querySelector("#signup-submit-btn");
 const profileAvatarInput = document.querySelector("#profile-avatar-input");
 const profileAvatarTrigger = document.querySelector("#profile-avatar-trigger");
 const profileAvatarRemove = document.querySelector("#profile-avatar-remove");
-const profilePhoneVal = document.querySelector("#profile-phone-val");
 const profileEmailVal = document.querySelector("#profile-email-val");
 
 // Admin & Insider Console Modal
@@ -1111,7 +1123,6 @@ function populateProfileView() {
   if (profileAvatarRemove) profileAvatarRemove.hidden = !effective.avatar;
   if (profilePageDisplayName) profilePageDisplayName.textContent = effective.name;
   if (profilePageHandle) profilePageHandle.textContent = `@${effective.username}`;
-  if (profilePhoneVal) profilePhoneVal.textContent = effective.phone || "—";
   if (profileEmailVal) profileEmailVal.textContent = effective.email || "—";
 
   if (profileNameInput && document.activeElement !== profileNameInput) {
@@ -1119,6 +1130,9 @@ function populateProfileView() {
   }
   if (profileUsernameInput && document.activeElement !== profileUsernameInput) {
     profileUsernameInput.value = effective.username || "";
+  }
+  if (profilePhoneInput && document.activeElement !== profilePhoneInput) {
+    profilePhoneInput.value = effective.phone || "";
   }
 }
 
@@ -1215,6 +1229,7 @@ function openAuthModal(mode = "login", trigger = null) {
   if (signupStep1Error) signupStep1Error.hidden = true;
   if (signupStep2Error) signupStep2Error.hidden = true;
   signupDraft = null;
+  resetPasswordVisibility(authBackdrop);
   setSignupStep(1);
   setAuthMode(mode);
   authModal.open(trigger);
@@ -1380,6 +1395,47 @@ signupForm?.addEventListener("submit", async (event) => {
   }
 });
 
+const EYE_ANIMATED_SVG =
+  '<svg class="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path class="eye-lower-lid" d="M2.5 12C5 16 8.3 17.8 12 17.8C15.7 17.8 19 16 21.5 12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path class="eye-upper-lid" d="M2.5 12C5 8 8.3 6.2 12 6.2C15.7 6.2 19 8 21.5 12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle class="eye-pupil" cx="12" cy="12" r="2.9" stroke="currentColor" stroke-width="1.9"/><g class="eye-lashes" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.8 15.8L5.2 18.2"/><path d="M12 17.8V20.4"/><path d="M17.2 15.8L18.8 18.2"/></g></svg>';
+
+function setPasswordButtonState(btn, input, isVisible) {
+  if (!btn || !input) return;
+  input.type = isVisible ? "text" : "password";
+  btn.classList.toggle("is-visible", isVisible);
+  btn.setAttribute("aria-pressed", String(isVisible));
+  btn.setAttribute("aria-label", isVisible ? "Hide password" : "Show password");
+}
+
+function resetPasswordVisibility(scope = document) {
+  scope?.querySelectorAll(".password-eye-btn[data-password-target]")?.forEach((btn) => {
+    const input = document.getElementById(btn.dataset.passwordTarget);
+    setPasswordButtonState(btn, input, false);
+  });
+}
+
+document.querySelectorAll(".password-eye-btn[data-password-target]").forEach((btn) => {
+  const input = document.getElementById(btn.dataset.passwordTarget);
+  if (!btn.querySelector(".eye-icon")) {
+    btn.innerHTML = EYE_ANIMATED_SVG;
+  }
+  setPasswordButtonState(btn, input, false);
+  btn.addEventListener("click", () => {
+    if (!input) return;
+    const nextVisible = input.type === "password";
+    setPasswordButtonState(btn, input, nextVisible);
+    input.focus({ preventScroll: true });
+  });
+});
+
+function resetProfileEmailUI({ clearStatus = true } = {}) {
+  if (profileEmailPanel) profileEmailPanel.hidden = true;
+  if (profileNewEmail) profileNewEmail.value = "";
+  if (profileEmailPassword) profileEmailPassword.value = "";
+  if (profileEmailError) profileEmailError.hidden = true;
+  if (clearStatus && profileEmailStatus) profileEmailStatus.hidden = true;
+  resetPasswordVisibility(profileEmailPanel);
+}
+
 function resetProfilePasswordUI({ clearStatus = true } = {}) {
   if (profilePwPanel) profilePwPanel.hidden = true;
   if (profilePwVerifyStep) profilePwVerifyStep.hidden = false;
@@ -1390,9 +1446,11 @@ function resetProfilePasswordUI({ clearStatus = true } = {}) {
   if (profilePwVerifyError) profilePwVerifyError.hidden = true;
   if (profilePwError) profilePwError.hidden = true;
   if (clearStatus && profilePwStatus) profilePwStatus.hidden = true;
+  resetPasswordVisibility(profilePwPanel);
 }
 
 profileLogoutBtn?.addEventListener("click", async () => {
+  resetProfileEmailUI();
   resetProfilePasswordUI();
   await logoutAccount();
 });
@@ -1462,15 +1520,64 @@ profileUsernameInput?.addEventListener("input", () => {
   }, 280);
 });
 
+let profilePhoneCheckTimer = null;
+profilePhoneInput?.addEventListener("input", () => {
+  if (profileDetailsError) profileDetailsError.hidden = true;
+  if (profileDetailsStatus) profileDetailsStatus.hidden = true;
+  if (!profilePhoneHint) return;
+
+  const raw = profilePhoneInput.value.trim();
+  if (profilePhoneCheckTimer) clearTimeout(profilePhoneCheckTimer);
+
+  if (!raw) {
+    profilePhoneHint.className = "field-hint";
+    profilePhoneHint.textContent = "10-digit Indian mobile or +country code";
+    return;
+  }
+
+  const normalized = normalizePhone(raw);
+  if (!isValidPhone(normalized)) {
+    profilePhoneHint.className = "field-hint";
+    profilePhoneHint.textContent = "Enter a valid mobile number (7–15 digits)";
+    return;
+  }
+  if (currentUserProfile && normalized === currentUserProfile.phone) {
+    profilePhoneHint.className = "field-hint field-hint--ok";
+    profilePhoneHint.textContent = `${normalized} is your current mobile number`;
+    return;
+  }
+
+  profilePhoneCheckTimer = setTimeout(async () => {
+    try {
+      const check = await checkPhoneAvailable(normalized);
+      if (!check.valid) return;
+      if (!currentUserProfile || check.phone === currentUserProfile.phone) {
+        profilePhoneHint.className = "field-hint field-hint--ok";
+        profilePhoneHint.textContent = `${check.phone} is your current mobile number`;
+        return;
+      }
+      if (normalizePhone(profilePhoneInput.value) !== check.phone) return;
+      profilePhoneHint.className = check.available ? "field-hint field-hint--ok" : "field-hint";
+      profilePhoneHint.textContent = check.available
+        ? `${check.phone} is available`
+        : `${check.phone} is already registered`;
+    } catch {
+      // ignore
+    }
+  }, 280);
+});
+
 profileDetailsForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!currentUserProfile) return;
   if (profileUsernameCheckTimer) clearTimeout(profileUsernameCheckTimer);
+  if (profilePhoneCheckTimer) clearTimeout(profilePhoneCheckTimer);
   if (profileDetailsError) profileDetailsError.hidden = true;
   if (profileDetailsStatus) profileDetailsStatus.hidden = true;
 
   const nextName = profileNameInput?.value.trim() || "";
   const nextUsername = normalizeUsername(profileUsernameInput?.value || "");
+  const nextPhone = normalizePhone(profilePhoneInput?.value || "");
 
   if (!nextName) {
     showError(profileDetailsError, "Display name cannot be empty.", profileNameInput);
@@ -1482,6 +1589,10 @@ profileDetailsForm?.addEventListener("submit", async (event) => {
       "Username must be 3–24 characters using letters, numbers, _ or .",
       profileUsernameInput
     );
+    return;
+  }
+  if (!isValidPhone(nextPhone)) {
+    showError(profileDetailsError, "Please enter a valid mobile number.", profilePhoneInput);
     return;
   }
 
@@ -1498,12 +1609,19 @@ profileDetailsForm?.addEventListener("submit", async (event) => {
     if (nextUsername !== updated.username) {
       updated = await updateOwnUsername(updated, nextUsername);
     }
+    if (nextPhone !== updated.phone) {
+      updated = await updateOwnPhone(updated, nextPhone);
+    }
     currentUserProfile = updated;
     updateAuthUI();
     renderAdminOverview();
     if (profileUsernameHint) {
       profileUsernameHint.className = "field-hint field-hint--ok";
       profileUsernameHint.textContent = `@${updated.username}`;
+    }
+    if (profilePhoneHint) {
+      profilePhoneHint.className = "field-hint field-hint--ok";
+      profilePhoneHint.textContent = updated.phone;
     }
     if (profileDetailsStatus) {
       profileDetailsStatus.textContent = "Profile updated.";
@@ -1515,6 +1633,86 @@ profileDetailsForm?.addEventListener("submit", async (event) => {
     if (profileDetailsSave) {
       profileDetailsSave.disabled = false;
       profileDetailsSave.textContent = "Save Changes";
+    }
+  }
+});
+
+profileEmailToggleBtn?.addEventListener("click", () => {
+  if (!profileEmailPanel) return;
+  const opening = profileEmailPanel.hidden;
+  if (opening) {
+    resetProfileEmailUI();
+    profileEmailPanel.hidden = false;
+    if (profileNewEmail && currentUserProfile?.email) {
+      profileNewEmail.value = currentUserProfile.email;
+    }
+    profileNewEmail?.focus();
+  } else {
+    resetProfileEmailUI();
+  }
+});
+
+profileEmailCancelBtn?.addEventListener("click", () => resetProfileEmailUI());
+
+profileEmailPanel?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUserProfile) return;
+  if (profileEmailError) profileEmailError.hidden = true;
+  if (profileEmailStatus) profileEmailStatus.hidden = true;
+
+  const nextEmail = profileNewEmail?.value.trim().toLowerCase() || "";
+  const currentPw = profileEmailPassword?.value || "";
+
+  if (!nextEmail || !nextEmail.includes("@") || nextEmail.length > 120) {
+    showError(profileEmailError, "Please enter a valid email address.", profileNewEmail);
+    return;
+  }
+  if (nextEmail === currentUserProfile.email) {
+    showError(profileEmailError, "Enter a new email different from your current one.", profileNewEmail);
+    return;
+  }
+  if (!currentPw) {
+    showError(
+      profileEmailError,
+      "Enter your current password to verify email change.",
+      profileEmailPassword
+    );
+    return;
+  }
+
+  if (profileEmailSaveBtn) {
+    profileEmailSaveBtn.disabled = true;
+    profileEmailSaveBtn.textContent = "Updating...";
+  }
+
+  try {
+    const result = await changeAccountEmail(currentUserProfile, nextEmail, currentPw);
+    if (result.status === "updated" && result.profile) {
+      currentUserProfile = result.profile;
+      updateAuthUI();
+      renderAdminOverview();
+      resetProfileEmailUI({ clearStatus: false });
+      if (profileEmailStatus) {
+        profileEmailStatus.textContent = `Email updated to ${result.profile.email}.`;
+        profileEmailStatus.hidden = false;
+      }
+    } else if (result.status === "verification-sent") {
+      resetProfileEmailUI({ clearStatus: false });
+      if (profileEmailStatus) {
+        profileEmailStatus.textContent = `Verification link sent to ${result.email}. Confirm it in your inbox, then log in again with your new email.`;
+        profileEmailStatus.hidden = false;
+      }
+    }
+  } catch (err) {
+    const msg =
+      err?.code === "auth/wrong-password" || err?.code === "auth/invalid-credential"
+        ? "Incorrect current password."
+        : friendlyAuthError(err);
+    showError(profileEmailError, msg);
+  } finally {
+    if (profileEmailSaveBtn) {
+      profileEmailSaveBtn.disabled = false;
+      profileEmailSaveBtn.textContent = "Update Email";
     }
   }
 });
@@ -1782,8 +1980,15 @@ watchAuth(async (firebaseUser) => {
   }
 
   try {
-    const profile = await fetchUserProfile(firebaseUser.uid);
+    let profile = await fetchUserProfile(firebaseUser.uid);
     if (profile) {
+      if (firebaseUser.email && firebaseUser.email.toLowerCase() !== profile.email) {
+        try {
+          profile = await syncUserEmailDocs(profile, firebaseUser.email);
+        } catch {
+          // Ignore non-fatal email sync issue
+        }
+      }
       currentUserProfile = profile;
       updateAuthUI();
       startCloudSubscriptions(profile);

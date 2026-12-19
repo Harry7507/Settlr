@@ -9,6 +9,8 @@ import {
   EmailAuthProvider,
   reauthenticateWithCredential,
   updatePassword,
+  updateEmail,
+  verifyBeforeUpdateEmail,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
   getFirestore,
@@ -413,6 +415,112 @@ export async function updateOwnUsername(profile, rawNewUsername) {
     username: nextUsername,
     updatedAt: now,
   };
+}
+
+export async function updateOwnPhone(profile, rawNewPhone) {
+  if (!profile?.uid) throw new Error("Not signed in.");
+  const nextPhone = normalizePhone(rawNewPhone);
+  if (!isValidPhone(nextPhone)) {
+    throw new Error("Please enter a valid mobile number.");
+  }
+  if (nextPhone === profile.phone) {
+    return profile;
+  }
+
+  const nextRef = doc(db, "phones", nextPhone);
+  const existingSnap = await getDoc(nextRef);
+  if (existingSnap.exists()) {
+    throw new Error("This mobile number is already registered.");
+  }
+
+  const now = Date.now();
+  const batch = writeBatch(db);
+  batch.set(nextRef, {
+    uid: profile.uid,
+    phone: nextPhone,
+    email: profile.email,
+    username: profile.username,
+    name: profile.name,
+    avatar: profile.avatar || null,
+    avatarColorIndex: profile.avatarColorIndex ?? 0,
+  });
+  if (profile.phone) {
+    batch.delete(doc(db, "phones", profile.phone));
+  }
+  batch.update(doc(db, "users", profile.uid), {
+    phone: nextPhone,
+    updatedAt: now,
+  });
+  if (profile.username) {
+    batch.update(doc(db, "usernames", profile.username), {
+      phone: nextPhone,
+    });
+  }
+  await batch.commit();
+
+  return {
+    ...profile,
+    phone: nextPhone,
+    updatedAt: now,
+  };
+}
+
+export async function syncUserEmailDocs(profile, rawEmail) {
+  if (!profile?.uid) return profile;
+  const cleanEmail = String(rawEmail || "").trim().toLowerCase();
+  if (!cleanEmail || cleanEmail === profile.email) return profile;
+
+  const now = Date.now();
+  const batch = writeBatch(db);
+  batch.update(doc(db, "users", profile.uid), {
+    email: cleanEmail,
+    updatedAt: now,
+  });
+  if (profile.username) {
+    batch.update(doc(db, "usernames", profile.username), {
+      email: cleanEmail,
+    });
+  }
+  if (profile.phone) {
+    batch.update(doc(db, "phones", profile.phone), {
+      email: cleanEmail,
+    });
+  }
+  await batch.commit();
+
+  return {
+    ...profile,
+    email: cleanEmail,
+    updatedAt: now,
+  };
+}
+
+export async function changeAccountEmail(profile, rawNewEmail, currentPassword) {
+  const user = auth.currentUser;
+  if (!user || !profile?.uid) {
+    throw new Error("No active signed-in account.");
+  }
+  const nextEmail = String(rawNewEmail || "").trim().toLowerCase();
+  if (!nextEmail || !nextEmail.includes("@") || nextEmail.length > 120) {
+    throw new Error("Please enter a valid email address.");
+  }
+  if (nextEmail === profile.email) {
+    return { status: "unchanged", profile };
+  }
+
+  await verifyCurrentPassword(currentPassword);
+
+  try {
+    await updateEmail(user, nextEmail);
+    const updatedProfile = await syncUserEmailDocs(profile, nextEmail);
+    return { status: "updated", profile: updatedProfile };
+  } catch (err) {
+    if (err?.code === "auth/operation-not-allowed") {
+      await verifyBeforeUpdateEmail(user, nextEmail);
+      return { status: "verification-sent", email: nextEmail };
+    }
+    throw err;
+  }
 }
 
 export async function verifyCurrentPassword(currentPassword) {

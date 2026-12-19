@@ -10,8 +10,8 @@ rules_version = '2';
 //   - uid: string (required, immutable, == userId)
 //   - name: string (required, 1..60 chars)
 //   - username: string (required, ^[a-z0-9_.]{3,24}$)
-//   - phone: string (required, immutable, ^[+0-9]{7,20}$)
-//   - email: string (required, immutable, 3..120 chars)
+//   - phone: string (required, ^[+0-9]{7,20}$)
+//   - email: string (required, 3..120 chars)
 //   - avatar: string | null (optional, <= 150000 chars)
 //   - avatarColorIndex: int (required, 0..19)
 //   - createdAt: int (required, immutable)
@@ -26,8 +26,8 @@ rules_version = '2';
 // Fields:
 //   - uid: string (required, immutable, == request.auth.uid on create)
 //   - username: string (required, immutable, == usernameKey)
-//   - email: string (required, immutable, 3..120 chars)
-//   - phone: string (required, immutable, ^[+0-9]{7,20}$)
+//   - email: string (required, 3..120 chars)
+//   - phone: string (required, ^[+0-9]{7,20}$)
 //   - name: string (required, 1..60 chars)
 //   - avatar: string | null (required, <= 150000 chars)
 //   - avatarColorIndex: int (required, 0..19)
@@ -39,7 +39,7 @@ rules_version = '2';
 // Fields:
 //   - uid: string (required, immutable, == request.auth.uid on create)
 //   - phone: string (required, immutable, == phoneKey)
-//   - email: string (required, immutable, 3..120 chars)
+//   - email: string (required, 3..120 chars)
 //   - username: string (required, ^[a-z0-9_.]{3,24}$)
 //   - name: string (required, 1..60 chars)
 //   - avatar: string | null (required, <= 150000 chars)
@@ -406,7 +406,7 @@ service cloud.firestore {
                        isValidUser(request.resource.data, userId);
       allow update: if (isOwner(userId) || isAdmin()) &&
                        isValidUser(request.resource.data, userId) &&
-                       areImmutableFieldsUnchanged(['uid', 'email', 'phone', 'createdAt']);
+                       areImmutableFieldsUnchanged(['uid', 'createdAt']);
       allow delete: if isAdmin();
 
       // 4. User's personal friends list
@@ -441,7 +441,7 @@ service cloud.firestore {
       allow update: if isDocOwner() &&
                        uidNotModified() &&
                        isValidUsernameDoc(request.resource.data, usernameKey) &&
-                       areImmutableFieldsUnchanged(['uid', 'username', 'email', 'phone']);
+                       areImmutableFieldsUnchanged(['uid', 'username']);
       allow delete: if isAdmin() ||
                        (
                          isAuthenticated() &&
@@ -461,8 +461,13 @@ service cloud.firestore {
       allow update: if isDocOwner() &&
                        uidNotModified() &&
                        isValidPhoneDoc(request.resource.data, phoneKey) &&
-                       areImmutableFieldsUnchanged(['uid', 'phone', 'email']);
-      allow delete: if isAdmin();
+                       areImmutableFieldsUnchanged(['uid', 'phone']);
+      allow delete: if isAdmin() ||
+                       (
+                         isAuthenticated() &&
+                         resource != null &&
+                         resource.data.uid == request.auth.uid
+                       );
     }
 
     // 6. Canonical sorted pair link (`userA_userB`)

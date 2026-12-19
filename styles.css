@@ -1658,6 +1658,7 @@ textarea {
 .auth-guest-view[hidden],
 #profile-signed-state[hidden],
 #profile-guest-state[hidden],
+#profile-email-panel[hidden],
 #profile-pw-panel[hidden],
 #profile-pw-verify-step[hidden],
 #profile-pw-update-step[hidden],
@@ -2134,6 +2135,90 @@ textarea {
   padding-bottom: 12px;
 }
 
+.profile-view .outlined-label {
+  background-color: var(--bg-page);
+}
+
+.password-eye-btn {
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.password-eye-btn:hover {
+  color: var(--text-primary);
+}
+
+.password-eye-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.password-eye-btn .eye-icon {
+  transition: transform 0.14s ease;
+}
+
+.password-eye-btn:active .eye-icon {
+  transform: scale(0.9);
+}
+
+.password-eye-btn .eye-upper-lid {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transform: scaleY(-1);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.password-eye-btn .eye-pupil {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  opacity: 0;
+  transform: scale(0.25);
+  transition:
+    opacity 0.2s ease,
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.password-eye-btn .eye-lashes {
+  transform-box: view-box;
+  transform-origin: 12px 16px;
+  opacity: 1;
+  transform: translateY(0) scaleY(1);
+  transition:
+    opacity 0.16s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.password-eye-btn.is-visible {
+  color: var(--accent);
+}
+
+.password-eye-btn.is-visible .eye-upper-lid {
+  transform: scaleY(1);
+}
+
+.password-eye-btn.is-visible .eye-pupil {
+  opacity: 1;
+  transform: scale(1);
+  transition-delay: 0.04s;
+}
+
+.password-eye-btn.is-visible .eye-lashes {
+  opacity: 0;
+  transform: translateY(-4px) scaleY(0.2);
+}
+
 .profile-pw-panel {
   display: flex;
   flex-direction: column;
@@ -2197,7 +2282,11 @@ textarea {
   .modal-backdrop,
   .modal-dialog,
   .modal-dialog--sheet,
-  .action-sheet-dialog {
+  .action-sheet-dialog,
+  .password-eye-btn .eye-icon,
+  .password-eye-btn .eye-upper-lid,
+  .password-eye-btn .eye-pupil,
+  .password-eye-btn .eye-lashes {
     transition: none !important;
   }
 }

@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=15" />
   <script>
     if (localStorage.getItem("settlr-theme") === "dark") {
       document.documentElement.setAttribute("data-theme", "dark");
@@ -320,6 +320,24 @@
                   </p>
                 </div>
 
+                <div class="field-group">
+                  <div class="outlined-field">
+                    <input
+                      type="tel"
+                      inputmode="tel"
+                      class="field-input"
+                      id="profile-phone-input"
+                      placeholder=" "
+                      autocomplete="tel"
+                      maxlength="20"
+                    />
+                    <label class="outlined-label" for="profile-phone-input">Mobile Number</label>
+                  </div>
+                  <p class="field-hint" id="profile-phone-hint">
+                    10-digit Indian mobile or +country code
+                  </p>
+                </div>
+
                 <p class="field-error" id="profile-details-error" hidden></p>
                 <p class="field-hint field-hint--ok" id="profile-details-status" hidden></p>
 
@@ -329,21 +347,69 @@
                   </button>
                 </div>
               </form>
-
-              <div class="profile-meta-list profile-meta-list--bordered">
-                <div class="profile-meta-row">
-                  <span class="profile-meta-label">Mobile</span>
-                  <span class="profile-meta-value" id="profile-phone-val"></span>
-                </div>
-                <div class="profile-meta-row">
-                  <span class="profile-meta-label">Email</span>
-                  <span class="profile-meta-value" id="profile-email-val"></span>
-                </div>
-              </div>
             </section>
 
             <section class="settings-page-section" aria-labelledby="profile-security-heading">
-              <h2 class="settings-page-heading" id="profile-security-heading">Security</h2>
+              <h2 class="settings-page-heading" id="profile-security-heading">Email &amp; Security</h2>
+
+              <div class="settings-page-row">
+                <div class="settings-item-info">
+                  <span class="settings-item-label">Email</span>
+                  <span class="settings-item-desc" id="profile-email-val">—</span>
+                </div>
+                <button type="button" class="btn-secondary btn-compact" id="profile-email-toggle-btn">
+                  Change
+                </button>
+              </div>
+
+              <form class="profile-pw-panel" id="profile-email-panel" novalidate hidden>
+                <div class="field-group">
+                  <div class="outlined-field">
+                    <input
+                      type="email"
+                      inputmode="email"
+                      class="field-input"
+                      id="profile-new-email"
+                      placeholder=" "
+                      autocomplete="email"
+                      maxlength="120"
+                    />
+                    <label class="outlined-label" for="profile-new-email">New Email</label>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <div class="outlined-field">
+                    <input
+                      type="password"
+                      class="field-input"
+                      id="profile-email-password"
+                      placeholder=" "
+                      autocomplete="current-password"
+                    />
+                    <label class="outlined-label" for="profile-email-password">
+                      Current Password
+                    </label>
+                    <button
+                      type="button"
+                      class="password-eye-btn"
+                      data-password-target="profile-email-password"
+                      aria-label="Show password"
+                      aria-pressed="false"
+                    ></button>
+                  </div>
+                </div>
+                <p class="field-error" id="profile-email-error" hidden></p>
+                <div class="admin-actions-row">
+                  <button type="submit" class="btn-primary btn-compact" id="profile-email-save-btn">
+                    Update Email
+                  </button>
+                  <button type="button" class="btn-secondary btn-compact" id="profile-email-cancel-btn">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+              <p class="field-hint field-hint--ok" id="profile-email-status" hidden></p>
+
               <div class="settings-page-row">
                 <div class="settings-item-info">
                   <span class="settings-item-label">Password</span>
@@ -368,6 +434,13 @@
                       <label class="outlined-label" for="profile-current-password">
                         Current Password
                       </label>
+                      <button
+                        type="button"
+                        class="password-eye-btn"
+                        data-password-target="profile-current-password"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                      ></button>
                     </div>
                     <p class="field-error" id="profile-pw-verify-error" hidden></p>
                   </div>
@@ -395,6 +468,13 @@
                         autocomplete="new-password"
                       />
                       <label class="outlined-label" for="profile-new-password">New Password</label>
+                      <button
+                        type="button"
+                        class="password-eye-btn"
+                        data-password-target="profile-new-password"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                      ></button>
                     </div>
                   </div>
                   <div class="field-group">
@@ -409,6 +489,13 @@
                       <label class="outlined-label" for="profile-confirm-password">
                         Confirm New Password
                       </label>
+                      <button
+                        type="button"
+                        class="password-eye-btn"
+                        data-password-target="profile-confirm-password"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                      ></button>
                     </div>
                   </div>
                   <p class="field-error" id="profile-pw-error" hidden></p>
@@ -904,6 +991,13 @@
                   autocomplete="current-password"
                 />
                 <label class="outlined-label" for="login-password">Password</label>
+                <button
+                  type="button"
+                  class="password-eye-btn"
+                  data-password-target="login-password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                ></button>
               </div>
               <p class="field-error" id="login-error" hidden></p>
             </div>
@@ -968,6 +1062,13 @@
                   autocomplete="new-password"
                 />
                 <label class="outlined-label" for="signup-password">Password</label>
+                <button
+                  type="button"
+                  class="password-eye-btn"
+                  data-password-target="signup-password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                ></button>
               </div>
               <p class="field-error" id="signup-step1-error" hidden></p>
             </div>
@@ -1477,6 +1578,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=15"></script>
 </body>
 </html>
