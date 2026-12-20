@@ -52,6 +52,10 @@ const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
 const STORAGE_KEY_HISTORY = "settlr-history";
 const STORAGE_KEY_THEME = "settlr-theme";
+const STORAGE_KEY_THEME_MODE = "settlr-theme-mode";
+const STORAGE_KEY_OLED = "settlr-oled";
+const STORAGE_KEY_DENSITY = "settlr-density";
+const STORAGE_KEY_PRIVACY = "settlr-privacy";
 
 const themeColorMeta = document.querySelector("#theme-color-meta");
 const brandLink = document.querySelector(".brand");
@@ -113,7 +117,10 @@ const profilePwCancel2Btn = document.querySelector("#profile-pw-cancel2-btn");
 const profilePwStatus = document.querySelector("#profile-pw-status");
 const profileSessionSection = document.querySelector("#profile-session-section");
 const profileLogoutBtn = document.querySelector("#profile-logout-btn");
-const pageDarkModeToggle = document.querySelector("#page-dark-mode-toggle");
+const pageThemeModeGroup = document.querySelector("#page-theme-mode-group");
+const pageOledToggle = document.querySelector("#page-oled-toggle");
+const pageDensityGroup = document.querySelector("#page-density-group");
+const pagePrivacyToggle = document.querySelector("#page-privacy-toggle");
 const pageSettingsAdminSection = document.querySelector("#page-settings-admin-section");
 const pageSettingsAdminBtn = document.querySelector("#page-settings-admin-btn");
 
@@ -133,6 +140,7 @@ const mobileSearchInput = document.querySelector("#mobile-search-input");
 const homeView = document.querySelector("#home-view");
 const emptyState = document.querySelector("#empty-state");
 const peopleWorkspace = document.querySelector("#people-workspace");
+const homeSummaryEl = document.querySelector("#home-summary");
 const totalReceiveEl = document.querySelector("#total-receive");
 const totalGiveEl = document.querySelector("#total-give");
 const overallNetEl = document.querySelector("#overall-net");
@@ -1029,29 +1037,190 @@ document.addEventListener("keydown", (event) => {
 });
 
 // ===============================================================
-// Theme
+// Appearance (Theme Mode, OLED, Density, Privacy Mask)
 // ===============================================================
 
-function applyTheme(isDark) {
-  if (isDark) {
-    document.documentElement.setAttribute("data-theme", "dark");
-    localStorage.setItem(STORAGE_KEY_THEME, "dark");
-    themeColorMeta?.setAttribute("content", "#1e1e1e");
-  } else {
-    document.documentElement.removeAttribute("data-theme");
-    localStorage.setItem(STORAGE_KEY_THEME, "light");
-    themeColorMeta?.setAttribute("content", "#f0f0f0");
-  }
-  pageDarkModeToggle?.setAttribute("aria-checked", String(isDark));
+const systemColorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+function getInitialThemeMode() {
+  const saved = localStorage.getItem(STORAGE_KEY_THEME_MODE);
+  if (saved === "system" || saved === "light" || saved === "dark") return saved;
+  const legacy = localStorage.getItem(STORAGE_KEY_THEME);
+  if (legacy === "dark" || legacy === "light") return legacy;
+  return "system";
 }
 
-if (pageDarkModeToggle) {
-  const initialDark = document.documentElement.getAttribute("data-theme") === "dark";
-  pageDarkModeToggle.setAttribute("aria-checked", String(initialDark));
-  pageDarkModeToggle.addEventListener("click", () => {
-    const isCurrentlyDark = document.documentElement.getAttribute("data-theme") === "dark";
-    applyTheme(!isCurrentlyDark);
+let themeMode = getInitialThemeMode();
+let oledMode = localStorage.getItem(STORAGE_KEY_OLED) === "true";
+let densityMode =
+  localStorage.getItem(STORAGE_KEY_DENSITY) === "compact" ? "compact" : "comfortable";
+let privacyMode = localStorage.getItem(STORAGE_KEY_PRIVACY) === "true";
+let summaryRevealed = false;
+const revealedPersonIds = new Set();
+
+function resetPrivacyReveals() {
+  summaryRevealed = false;
+  revealedPersonIds.clear();
+}
+
+function getEffectiveDarkMode() {
+  return themeMode === "dark" || (themeMode === "system" && systemColorSchemeQuery.matches);
+}
+
+function updateSegmentedPill(groupEl, animate = true) {
+  if (!groupEl) return;
+  const pill = groupEl.querySelector(".segmented-pill");
+  const activeBtn = groupEl.querySelector(".segmented-btn.is-active");
+  if (!pill || !activeBtn || groupEl.clientWidth === 0) return;
+
+  if (!animate) pill.style.transition = "none";
+  pill.style.width = `${activeBtn.offsetWidth}px`;
+  pill.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
+  if (!animate) {
+    void pill.offsetWidth;
+    pill.style.removeProperty("transition");
+  }
+}
+
+function syncAllSegmentedPills(animate = true) {
+  updateSegmentedPill(pageThemeModeGroup, animate);
+  updateSegmentedPill(pageDensityGroup, animate);
+}
+
+function applyAppearance(animatePills = true) {
+  const isDark = getEffectiveDarkMode();
+
+  if (isDark) {
+    document.documentElement.setAttribute("data-theme", "dark");
+    if (oledMode) document.documentElement.setAttribute("data-oled", "true");
+    else document.documentElement.removeAttribute("data-oled");
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+    document.documentElement.removeAttribute("data-oled");
+  }
+
+  if (densityMode === "compact") {
+    document.documentElement.setAttribute("data-density", "compact");
+  } else {
+    document.documentElement.removeAttribute("data-density");
+  }
+
+  themeColorMeta?.setAttribute("content", isDark ? (oledMode ? "#000000" : "#1e1e1e") : "#f0f0f0");
+
+  pageThemeModeGroup?.querySelectorAll("[data-theme-mode]").forEach((btn) => {
+    const active = btn.dataset.themeMode === themeMode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", String(active));
   });
+
+  pageOledToggle?.setAttribute("aria-checked", String(oledMode));
+
+  pageDensityGroup?.querySelectorAll("[data-density]").forEach((btn) => {
+    const active = btn.dataset.density === densityMode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+
+  pagePrivacyToggle?.setAttribute("aria-checked", String(privacyMode));
+  syncAllSegmentedPills(animatePills);
+}
+
+pageThemeModeGroup?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-theme-mode]");
+  if (!btn) return;
+  const next = btn.dataset.themeMode;
+  if (next !== "system" && next !== "light" && next !== "dark") return;
+  themeMode = next;
+  localStorage.setItem(STORAGE_KEY_THEME_MODE, themeMode);
+  if (next === "system") localStorage.removeItem(STORAGE_KEY_THEME);
+  else localStorage.setItem(STORAGE_KEY_THEME, next);
+  applyAppearance(false);
+
+if (typeof ResizeObserver === "function") {
+  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
+  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
+  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
+}
+});
+
+pageOledToggle?.addEventListener("click", () => {
+  oledMode = !oledMode;
+  localStorage.setItem(STORAGE_KEY_OLED, String(oledMode));
+  applyAppearance(false);
+
+if (typeof ResizeObserver === "function") {
+  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
+  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
+  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
+}
+});
+
+pageDensityGroup?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-density]");
+  if (!btn) return;
+  const next = btn.dataset.density === "compact" ? "compact" : "comfortable";
+  densityMode = next;
+  localStorage.setItem(STORAGE_KEY_DENSITY, densityMode);
+  applyAppearance(false);
+
+if (typeof ResizeObserver === "function") {
+  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
+  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
+  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
+}
+  updateMobileNavPill(false);
+});
+
+pagePrivacyToggle?.addEventListener("click", () => {
+  privacyMode = !privacyMode;
+  localStorage.setItem(STORAGE_KEY_PRIVACY, String(privacyMode));
+  resetPrivacyReveals();
+  applyAppearance(false);
+
+if (typeof ResizeObserver === "function") {
+  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
+  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
+  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
+}
+  renderCurrentView();
+});
+
+const handleSystemThemeChange = () => {
+  if (themeMode === "system") applyAppearance(false);
+
+if (typeof ResizeObserver === "function") {
+  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
+  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
+  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
+}
+};
+if (typeof systemColorSchemeQuery.addEventListener === "function") {
+  systemColorSchemeQuery.addEventListener("change", handleSystemThemeChange);
+} else if (typeof systemColorSchemeQuery.addListener === "function") {
+  systemColorSchemeQuery.addListener(handleSystemThemeChange);
+}
+
+homeSummaryEl?.addEventListener("click", () => {
+  if (!privacyMode) return;
+  summaryRevealed = !summaryRevealed;
+  renderSummary(getHomePeopleWithState());
+});
+
+homeSummaryEl?.addEventListener("keydown", (event) => {
+  if (!privacyMode) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    summaryRevealed = !summaryRevealed;
+    renderSummary(getHomePeopleWithState());
+  }
+});
+
+applyAppearance(false);
+
+if (typeof ResizeObserver === "function") {
+  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
+  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
+  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
 }
 
 // ===============================================================
@@ -1963,6 +2132,7 @@ function startCloudSubscriptions(profile) {
 watchAuth(async (firebaseUser) => {
   if (!firebaseUser) {
     currentUserProfile = null;
+    resetPrivacyReveals();
     teardownCloudSubscriptions();
     updateAuthUI();
     renderCurrentView();
@@ -2452,11 +2622,33 @@ function renderFriendsView() {
     subline.appendChild(badge);
 
     if (typeof derived.balance === "number") {
-      const balSpan = document.createElement("span");
+      const isMasked = privacyMode && !revealedPersonIds.has(friend.id);
+      const balSpan = document.createElement(privacyMode ? "button" : "span");
+      if (balSpan.tagName === "BUTTON") balSpan.type = "button";
       balSpan.className = "person-status";
-      if (derived.balance > 0) balSpan.classList.add("person-status--receive");
-      else if (derived.balance < 0) balSpan.classList.add("person-status--give");
-      balSpan.textContent = formatMoney(derived.balance);
+      if (privacyMode) balSpan.classList.add("friend-balance-pill");
+      if (isMasked) {
+        balSpan.classList.add("person-status--masked");
+        balSpan.textContent = "₹••••";
+        balSpan.title = "Tap to reveal balance";
+        balSpan.setAttribute("aria-label", `Reveal balance for ${friend.name}`);
+      } else {
+        if (derived.balance > 0) balSpan.classList.add("person-status--receive");
+        else if (derived.balance < 0) balSpan.classList.add("person-status--give");
+        balSpan.textContent = formatMoney(derived.balance);
+        if (privacyMode) {
+          balSpan.title = "Tap to hide balance";
+          balSpan.setAttribute("aria-label", `Hide balance for ${friend.name}`);
+        }
+      }
+      if (privacyMode) {
+        balSpan.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (revealedPersonIds.has(friend.id)) revealedPersonIds.delete(friend.id);
+          else revealedPersonIds.add(friend.id);
+          renderFriendsView();
+        });
+      }
       subline.appendChild(balSpan);
     }
 
@@ -2471,7 +2663,10 @@ function renderFriendsView() {
     identity.append(avatarEl, meta);
 
     row.appendChild(identity);
-    row.addEventListener("click", () => openFriendSettingsModal(friend.id, row));
+    row.addEventListener("click", (event) => {
+      if (event.target.closest(".friend-balance-pill")) return;
+      openFriendSettingsModal(friend.id, row);
+    });
     row.addEventListener("keydown", (event) => {
       if (event.target !== row) return;
       if (event.key === "Enter" || event.key === " ") {
@@ -2507,7 +2702,7 @@ function updateFsModalState(friend) {
         ? `@${friend.username} hasn't set a photo — showing initials.`
         : "Showing initials until this friend uploads a photo.";
     } else {
-      fsAvatarHint.textContent = "Local contact — always shows initials.";
+      fsAvatarHint.textContent = "Local contact";
     }
   }
 
@@ -3075,15 +3270,34 @@ function createPersonCard(person) {
   }
   identity.append(accent, avatarEl, meta);
 
-  const balanceEl = document.createElement("div");
+  const isBalanceMasked = person.balance !== null && privacyMode && !revealedPersonIds.has(person.id);
+  const balanceEl = document.createElement(person.balance !== null && privacyMode ? "button" : "div");
+  if (balanceEl.tagName === "BUTTON") balanceEl.type = "button";
   balanceEl.className = "person-balance";
   if (person.balance === null) {
     balanceEl.textContent = "—";
+  } else if (isBalanceMasked) {
+    balanceEl.textContent = "₹••••";
+    balanceEl.classList.add("person-balance--masked");
+    balanceEl.title = "Tap to reveal balance";
+    balanceEl.setAttribute("aria-label", `Reveal balance for ${person.name}`);
   } else {
     balanceEl.textContent = formatMoney(person.balance);
     if (person.balance > 0) balanceEl.classList.add("person-balance--receive");
     else if (person.balance < 0) balanceEl.classList.add("person-balance--give");
     else balanceEl.classList.add("person-balance--zero");
+    if (privacyMode) {
+      balanceEl.classList.add("person-balance--revealable");
+      balanceEl.title = "Tap to hide balance";
+      balanceEl.setAttribute("aria-label", `Hide balance for ${person.name}`);
+    }
+  }
+  if (person.balance !== null && privacyMode) {
+    balanceEl.addEventListener("click", () => {
+      if (revealedPersonIds.has(person.id)) revealedPersonIds.delete(person.id);
+      else revealedPersonIds.add(person.id);
+      renderPeople();
+    });
   }
 
   const removeBtn = document.createElement("button");
@@ -3157,13 +3371,44 @@ function renderSummary(homePeople) {
   totalGive = roundCurrency(totalGive);
   const overallNet = roundCurrency(totalReceive - totalGive);
 
-  totalReceiveEl.textContent = formatMoney(totalReceive, { signed: false });
-  totalGiveEl.textContent = formatMoney(totalGive, { signed: false });
-  overallNetEl.textContent = formatMoney(overallNet);
+  const maskSummary = privacyMode && !summaryRevealed;
 
+  if (homeSummaryEl) {
+    homeSummaryEl.classList.toggle("home-summary--interactive", privacyMode);
+    if (privacyMode) {
+      homeSummaryEl.setAttribute("role", "button");
+      homeSummaryEl.tabIndex = 0;
+      homeSummaryEl.setAttribute("aria-pressed", String(summaryRevealed));
+      homeSummaryEl.setAttribute(
+        "aria-label",
+        summaryRevealed ? "Hide summary balances" : "Reveal summary balances"
+      );
+      homeSummaryEl.title = summaryRevealed ? "Tap to hide balances" : "Tap to reveal balances";
+    } else {
+      homeSummaryEl.removeAttribute("role");
+      homeSummaryEl.removeAttribute("tabindex");
+      homeSummaryEl.removeAttribute("aria-pressed");
+      homeSummaryEl.setAttribute("aria-label", "Balance summary");
+      homeSummaryEl.removeAttribute("title");
+    }
+  }
+
+  totalReceiveEl.classList.toggle("summary-value--masked", maskSummary);
+  totalGiveEl.classList.toggle("summary-value--masked", maskSummary);
+  overallNetEl.classList.toggle("summary-value--masked", maskSummary);
   overallNetEl.classList.remove("summary-value--receive", "summary-value--give");
-  if (overallNet > 0) overallNetEl.classList.add("summary-value--receive");
-  else if (overallNet < 0) overallNetEl.classList.add("summary-value--give");
+
+  if (maskSummary) {
+    totalReceiveEl.textContent = "₹••••";
+    totalGiveEl.textContent = "₹••••";
+    overallNetEl.textContent = "₹••••";
+  } else {
+    totalReceiveEl.textContent = formatMoney(totalReceive, { signed: false });
+    totalGiveEl.textContent = formatMoney(totalGive, { signed: false });
+    overallNetEl.textContent = formatMoney(overallNet);
+    if (overallNet > 0) overallNetEl.classList.add("summary-value--receive");
+    else if (overallNet < 0) overallNetEl.classList.add("summary-value--give");
+  }
 }
 
 function renderPeople() {
@@ -3728,6 +3973,7 @@ function renderCurrentView() {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
     populateProfileView();
+    requestAnimationFrame(() => syncAllSegmentedPills(false));
   } else {
     renderPeople();
   }
@@ -3736,6 +3982,9 @@ function renderCurrentView() {
 function setActiveView(view) {
   const prevView = activeView;
   activeView = view;
+  if (prevView !== view) {
+    resetPrivacyReveals();
+  }
 
   const isHome = view === "home";
   const isFriends = view === "friends";

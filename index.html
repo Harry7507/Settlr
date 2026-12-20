@@ -19,13 +19,34 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=1.20" />
   <script>
-    if (localStorage.getItem("settlr-theme") === "dark") {
-      document.documentElement.setAttribute("data-theme", "dark");
+    (function () {
+      var savedMode = localStorage.getItem("settlr-theme-mode");
+      if (!savedMode) {
+        var legacy = localStorage.getItem("settlr-theme");
+        savedMode = legacy === "dark" || legacy === "light" ? legacy : "system";
+      }
+      var prefersDark =
+        window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var effectiveDark = savedMode === "dark" || (savedMode === "system" && prefersDark);
+      var oled = localStorage.getItem("settlr-oled") === "true";
+      var density = localStorage.getItem("settlr-density") === "compact" ? "compact" : "comfortable";
+      if (effectiveDark) {
+        document.documentElement.setAttribute("data-theme", "dark");
+        if (oled) document.documentElement.setAttribute("data-oled", "true");
+      } else {
+        document.documentElement.removeAttribute("data-theme");
+        document.documentElement.removeAttribute("data-oled");
+      }
+      if (density === "compact") {
+        document.documentElement.setAttribute("data-density", "compact");
+      }
       var themeMeta = document.getElementById("theme-color-meta");
-      if (themeMeta) themeMeta.setAttribute("content", "#1e1e1e");
-    }
+      if (themeMeta) {
+        themeMeta.setAttribute("content", effectiveDark ? (oled ? "#000000" : "#1e1e1e") : "#f0f0f0");
+      }
+    })();
   </script>
 </head>
 <body>
@@ -243,9 +264,6 @@
             <div class="profile-guest-card">
               <div class="settings-item-info">
                 <span class="settings-item-label">Sign in to your Settlr ID</span>
-                <span class="settings-item-desc">
-                  Manage your photo, username, password, and synced friend ledgers from here.
-                </span>
               </div>
               <div class="admin-actions-row">
                 <button type="button" class="btn-primary btn-compact" id="profile-guest-login-btn">
@@ -539,18 +557,107 @@
 
           <section class="settings-page-section" aria-labelledby="settings-appearance-heading">
             <h2 class="settings-page-heading" id="settings-appearance-heading">Appearance</h2>
+
+            <div class="settings-page-row settings-page-row--wrap">
+              <div class="settings-item-info">
+                <span class="settings-item-label" id="page-theme-mode-label">Theme</span>
+              </div>
+              <div
+                class="segmented-control"
+                id="page-theme-mode-group"
+                role="radiogroup"
+                aria-labelledby="page-theme-mode-label"
+              >
+                <span class="segmented-pill" aria-hidden="true"></span>
+                <button
+                  type="button"
+                  class="segmented-btn is-active"
+                  data-theme-mode="system"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  System
+                </button>
+                <button
+                  type="button"
+                  class="segmented-btn"
+                  data-theme-mode="light"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Light
+                </button>
+                <button
+                  type="button"
+                  class="segmented-btn"
+                  data-theme-mode="dark"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Dark
+                </button>
+              </div>
+            </div>
+
             <div class="settings-page-row">
               <div class="settings-item-info">
-                <span class="settings-item-label" id="page-dark-mode-label">Dark Mode</span>
-                <span class="settings-item-desc">Switch page appearance</span>
+                <span class="settings-item-label" id="page-oled-label">OLED Pure Black</span>
               </div>
               <button
                 type="button"
                 class="theme-switch"
-                id="page-dark-mode-toggle"
+                id="page-oled-toggle"
                 role="switch"
                 aria-checked="false"
-                aria-labelledby="page-dark-mode-label"
+                aria-labelledby="page-oled-label"
+              >
+                <span class="theme-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="settings-page-row settings-page-row--wrap">
+              <div class="settings-item-info">
+                <span class="settings-item-label" id="page-density-label">Layout Density</span>
+              </div>
+              <div
+                class="segmented-control"
+                id="page-density-group"
+                role="radiogroup"
+                aria-labelledby="page-density-label"
+              >
+                <span class="segmented-pill" aria-hidden="true"></span>
+                <button
+                  type="button"
+                  class="segmented-btn is-active"
+                  data-density="comfortable"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Comfortable
+                </button>
+                <button
+                  type="button"
+                  class="segmented-btn"
+                  data-density="compact"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Compact
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-page-row">
+              <div class="settings-item-info">
+                <span class="settings-item-label" id="page-privacy-label">Hide Balances</span>
+              </div>
+              <button
+                type="button"
+                class="theme-switch"
+                id="page-privacy-toggle"
+                role="switch"
+                aria-checked="false"
+                aria-labelledby="page-privacy-label"
               >
                 <span class="theme-switch-thumb" aria-hidden="true"></span>
               </button>
@@ -794,10 +901,26 @@
           <div class="avatar-picker">
             <div class="person-avatar person-avatar--lg" id="fs-avatar-preview"></div>
             <div class="avatar-picker-actions">
-              <span class="avatar-picker-hint" id="fs-avatar-hint">
-                Initials logo (photo syncs only when uploaded by this person).
-              </span>
+              <span class="avatar-picker-hint" id="fs-avatar-hint">Local contact</span>
             </div>
+            <button
+              type="button"
+              class="icon-favorite fs-favorite-btn"
+              id="fs-favorite-toggle"
+              aria-pressed="false"
+              aria-label="Pin as favorite"
+              title="Pin as favorite"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 3.5L14.65 8.87L20.58 9.73L16.29 13.91L17.3 19.82L12 17.03L6.7 19.82L7.71 13.91L3.42 9.73L9.35 8.87L12 3.5Z"
+                  stroke="currentColor"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
           </div>
 
           <div class="field-group">
@@ -830,31 +953,6 @@
                 aria-labelledby="fs-on-home-label"
               >
                 <span class="theme-switch-thumb" aria-hidden="true"></span>
-              </button>
-            </div>
-
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-label" id="fs-favorite-label">Pin as Favorite</span>
-                <span class="settings-item-desc">Keep at the top of lists</span>
-              </div>
-              <button
-                type="button"
-                class="icon-favorite"
-                id="fs-favorite-toggle"
-                aria-pressed="false"
-                aria-labelledby="fs-favorite-label"
-                title="Pin as favorite"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M12 3.5L14.65 8.87L20.58 9.73L16.29 13.91L17.3 19.82L12 17.03L6.7 19.82L7.71 13.91L3.42 9.73L9.35 8.87L12 3.5Z"
-                    stroke="currentColor"
-                    stroke-width="1.9"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
               </button>
             </div>
           </div>
@@ -1548,6 +1646,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=18"></script>
+  <script type="module" src="app.js?v=1.20"></script>
 </body>
 </html>
