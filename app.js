@@ -2030,7 +2030,10 @@ function renderFriendsPicker() {
 
     const nameEl = document.createElement("span");
     nameEl.className = "picker-friend-name";
-    nameEl.textContent = friend.favorite ? `★ ${friend.name}` : friend.name;
+    nameEl.textContent = friend.name;
+    if (friend.favorite) {
+      nameEl.appendChild(createStarBadgeElement());
+    }
 
     const subEl = document.createElement("span");
     subEl.className = "picker-friend-sub";
@@ -2412,7 +2415,11 @@ function renderFriendsView() {
   ordered.forEach((friend) => {
     const derived = getDerivedFriendState(friend);
     const row = document.createElement("article");
-    row.className = "friend-row";
+    row.className = "friend-row friend-row--interactive";
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    row.setAttribute("aria-label", `Open options for ${friend.name}`);
+    row.title = `Options for ${friend.name}`;
 
     const identity = document.createElement("div");
     identity.className = "person-identity";
@@ -2426,7 +2433,7 @@ function renderFriendsView() {
 
     const nameEl = document.createElement("h3");
     nameEl.className = "person-name";
-    nameEl.textContent = friend.favorite ? `★ ${friend.name}` : friend.name;
+    nameEl.textContent = friend.name;
 
     const subline = document.createElement("div");
     subline.className = "friend-subline";
@@ -2463,22 +2470,15 @@ function renderFriendsView() {
     meta.append(nameEl, subline);
     identity.append(avatarEl, meta);
 
-    const right = document.createElement("div");
-    right.className = "friend-row-right";
-
-    const settingsBtn = document.createElement("button");
-    settingsBtn.type = "button";
-    settingsBtn.className = "history-more-btn";
-    settingsBtn.setAttribute("aria-label", `Options for ${friend.name}`);
-    settingsBtn.title = "Friend options";
-    settingsBtn.innerHTML =
-      '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>';
-    settingsBtn.addEventListener("click", (event) =>
-      openFriendSettingsModal(friend.id, event.currentTarget)
-    );
-
-    right.appendChild(settingsBtn);
-    row.append(identity, right);
+    row.appendChild(identity);
+    row.addEventListener("click", () => openFriendSettingsModal(friend.id, row));
+    row.addEventListener("keydown", (event) => {
+      if (event.target !== row) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openFriendSettingsModal(friend.id, row);
+      }
+    });
     friendsList.appendChild(row);
   });
 
@@ -2512,7 +2512,7 @@ function updateFsModalState(friend) {
   }
 
   fsOnHomeToggle?.setAttribute("aria-checked", String(fsDraftOnHome));
-  fsFavoriteToggle?.setAttribute("aria-checked", String(fsDraftFavorite));
+  syncFsFavoriteButton();
 
   if (fsLinkBox) {
     fsLinkBox.hidden = !isCloudMode();
@@ -2572,6 +2572,13 @@ function openFriendSettingsModal(friendId, trigger) {
   friendSettingsModal.open(trigger);
 }
 
+function syncFsFavoriteButton() {
+  if (!fsFavoriteToggle) return;
+  fsFavoriteToggle.classList.toggle("is-favorite", fsDraftFavorite);
+  fsFavoriteToggle.setAttribute("aria-pressed", String(fsDraftFavorite));
+  fsFavoriteToggle.title = fsDraftFavorite ? "Remove from favorites" : "Pin as favorite";
+}
+
 fsOnHomeToggle?.addEventListener("click", () => {
   fsDraftOnHome = !fsDraftOnHome;
   fsOnHomeToggle.setAttribute("aria-checked", String(fsDraftOnHome));
@@ -2579,7 +2586,7 @@ fsOnHomeToggle?.addEventListener("click", () => {
 
 fsFavoriteToggle?.addEventListener("click", () => {
   fsDraftFavorite = !fsDraftFavorite;
-  fsFavoriteToggle.setAttribute("aria-checked", String(fsDraftFavorite));
+  syncFsFavoriteButton();
 });
 
 fsSendLinkBtn?.addEventListener("click", async () => {
@@ -3035,13 +3042,7 @@ function createPersonCard(person) {
   nameEl.appendChild(nameBtn);
 
   if (person.favorite) {
-    const starBadge = document.createElement("span");
-    starBadge.className = "person-favorite-badge";
-    starBadge.title = "Favorite";
-    starBadge.setAttribute("aria-label", "Favorite");
-    starBadge.innerHTML =
-      '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.5L14.65 8.87L20.58 9.73L16.29 13.91L17.3 19.82L12 17.03L6.7 19.82L7.71 13.91L3.42 9.73L9.35 8.87L12 3.5Z"/></svg>';
-    nameEl.appendChild(starBadge);
+    nameEl.appendChild(createStarBadgeElement());
   }
 
   const statusEl = document.createElement("span");
@@ -3541,8 +3542,22 @@ function refreshOpenFriendModals() {
   }
 }
 
-personHistoryFavorite?.addEventListener("click", async () => {
-  const friend = getAllFriends().find((f) => f.id === activeHistoryFriendId);
+function createStarSvg(size = 18, filled = false) {
+  const fillAttr = filled ? "currentColor" : "none";
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fillAttr}" aria-hidden="true"><path d="M12 3.5L14.65 8.87L20.58 9.73L16.29 13.91L17.3 19.82L12 17.03L6.7 19.82L7.71 13.91L3.42 9.73L9.35 8.87L12 3.5Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function createStarBadgeElement() {
+  const starBadge = document.createElement("span");
+  starBadge.className = "person-favorite-badge";
+  starBadge.title = "Favorite";
+  starBadge.setAttribute("aria-label", "Favorite");
+  starBadge.innerHTML = createStarSvg(13, true);
+  return starBadge;
+}
+
+async function toggleFriendFavorite(friendId) {
+  const friend = getAllFriends().find((f) => f.id === friendId);
   if (!friend) return;
   const nextFav = !friend.favorite;
 
@@ -3562,6 +3577,10 @@ personHistoryFavorite?.addEventListener("click", async () => {
     renderCurrentView();
     refreshOpenFriendModals();
   }
+}
+
+personHistoryFavorite?.addEventListener("click", () => {
+  if (activeHistoryFriendId) toggleFriendFavorite(activeHistoryFriendId);
 });
 
 function renderHistory() {

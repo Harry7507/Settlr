@@ -26,6 +26,8 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 4px 10px -6px rgba(0, 0, 0, 0.08);
   --switch-track: #c2c2c2;
+  --star-color: #eab308;
+  --star-soft: rgba(234, 179, 8, 0.14);
   --add-btn-glass-bg: rgba(255, 255, 255, 0.56);
   --add-btn-glass-border: rgba(255, 255, 255, 0.85);
   --add-btn-core-bg: #222222;
@@ -67,6 +69,8 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 14px 30px -6px rgba(0, 0, 0, 0.55), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
   --switch-track: #4d4d4d;
+  --star-color: #facc15;
+  --star-soft: rgba(250, 204, 21, 0.16);
   --add-btn-glass-bg: rgba(255, 255, 255, 0.14);
   --add-btn-glass-border: rgba(255, 255, 255, 0.28);
   --add-btn-core-bg: #e6e6e6;
@@ -317,29 +321,33 @@ textarea {
 }
 
 .icon-favorite {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--star-color);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .icon-favorite:hover {
-  background-color: var(--bg-subtle);
-  color: #f59e0b;
+  background-color: var(--star-soft);
+  color: var(--star-color);
 }
 
 .icon-favorite.is-favorite {
-  background-color: rgba(245, 158, 11, 0.14);
-  color: #f59e0b;
+  background: transparent;
+  color: var(--star-color);
+}
+
+.icon-favorite.is-favorite:hover {
+  background-color: var(--star-soft);
 }
 
 .icon-favorite.is-favorite svg path {
@@ -347,7 +355,7 @@ textarea {
 }
 
 .icon-favorite:active {
-  transform: scale(0.94);
+  transform: scale(0.92);
 }
 
 .modal-body {
@@ -670,6 +678,7 @@ textarea {
 .person-suggestion-item:focus-visible,
 .person-remove:focus-visible,
 .history-more-btn:focus-visible,
+.friend-row--interactive:focus-visible,
 .swipe-action-btn:focus-visible,
 .action-sheet-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -1145,7 +1154,7 @@ textarea {
 .person-favorite-badge {
   display: inline-flex;
   align-items: center;
-  color: #f59e0b;
+  color: var(--star-color);
   flex-shrink: 0;
 }
 
@@ -1710,6 +1719,19 @@ textarea {
   border-bottom: none;
 }
 
+.friend-row--interactive {
+  padding: 10px 10px 14px;
+  margin: 0 -10px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.friend-row--interactive:hover,
+.friend-row--interactive:active {
+  background-color: var(--bg-subtle);
+}
+
 .friend-row-right {
   display: flex;
   align-items: center;
@@ -1829,6 +1851,10 @@ textarea {
 }
 
 .picker-friend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--text-primary);

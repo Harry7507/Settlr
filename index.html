@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=18" />
   <script>
     if (localStorage.getItem("settlr-theme") === "dark") {
       document.documentElement.setAttribute("data-theme", "dark");
@@ -840,13 +840,21 @@
               </div>
               <button
                 type="button"
-                class="theme-switch"
+                class="icon-favorite"
                 id="fs-favorite-toggle"
-                role="switch"
-                aria-checked="false"
+                aria-pressed="false"
                 aria-labelledby="fs-favorite-label"
+                title="Pin as favorite"
               >
-                <span class="theme-switch-thumb" aria-hidden="true"></span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M12 3.5L14.65 8.87L20.58 9.73L16.29 13.91L17.3 19.82L12 17.03L6.7 19.82L7.71 13.91L3.42 9.73L9.35 8.87L12 3.5Z"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
               </button>
             </div>
           </div>
@@ -1540,6 +1548,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=16"></script>
+  <script type="module" src="app.js?v=18"></script>
 </body>
 </html>
