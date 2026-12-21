@@ -1067,13 +1067,15 @@ function getEffectiveDarkMode() {
   return themeMode === "dark" || (themeMode === "system" && systemColorSchemeQuery.matches);
 }
 
-function updateSegmentedPill(groupEl, animate = true) {
-  if (!groupEl) return;
+function syncSegmentedPill(groupEl, animate = true) {
+  if (!groupEl || groupEl.clientWidth === 0) return;
   const pill = groupEl.querySelector(".segmented-pill");
   const activeBtn = groupEl.querySelector(".segmented-btn.is-active");
-  if (!pill || !activeBtn || groupEl.clientWidth === 0) return;
+  if (!pill || !activeBtn) return;
 
-  if (!animate) pill.style.transition = "none";
+  if (!animate) {
+    pill.style.transition = "none";
+  }
   pill.style.width = `${activeBtn.offsetWidth}px`;
   pill.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
   if (!animate) {
@@ -1082,12 +1084,12 @@ function updateSegmentedPill(groupEl, animate = true) {
   }
 }
 
-function syncAllSegmentedPills(animate = true) {
-  updateSegmentedPill(pageThemeModeGroup, animate);
-  updateSegmentedPill(pageDensityGroup, animate);
+function syncAllSegmentedPills(animate = false) {
+  syncSegmentedPill(pageThemeModeGroup, animate);
+  syncSegmentedPill(pageDensityGroup, animate);
 }
 
-function applyAppearance(animatePills = true) {
+function applyAppearance({ animatePills = false } = {}) {
   const isDark = getEffectiveDarkMode();
 
   if (isDark) {
@@ -1134,25 +1136,13 @@ pageThemeModeGroup?.addEventListener("click", (event) => {
   localStorage.setItem(STORAGE_KEY_THEME_MODE, themeMode);
   if (next === "system") localStorage.removeItem(STORAGE_KEY_THEME);
   else localStorage.setItem(STORAGE_KEY_THEME, next);
-  applyAppearance(false);
-
-if (typeof ResizeObserver === "function") {
-  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
-  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
-  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
-}
+  applyAppearance({ animatePills: true });
 });
 
 pageOledToggle?.addEventListener("click", () => {
   oledMode = !oledMode;
   localStorage.setItem(STORAGE_KEY_OLED, String(oledMode));
-  applyAppearance(false);
-
-if (typeof ResizeObserver === "function") {
-  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
-  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
-  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
-}
+  applyAppearance({ animatePills: false });
 });
 
 pageDensityGroup?.addEventListener("click", (event) => {
@@ -1161,13 +1151,7 @@ pageDensityGroup?.addEventListener("click", (event) => {
   const next = btn.dataset.density === "compact" ? "compact" : "comfortable";
   densityMode = next;
   localStorage.setItem(STORAGE_KEY_DENSITY, densityMode);
-  applyAppearance(false);
-
-if (typeof ResizeObserver === "function") {
-  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
-  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
-  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
-}
+  applyAppearance({ animatePills: true });
   updateMobileNavPill(false);
 });
 
@@ -1175,30 +1159,25 @@ pagePrivacyToggle?.addEventListener("click", () => {
   privacyMode = !privacyMode;
   localStorage.setItem(STORAGE_KEY_PRIVACY, String(privacyMode));
   resetPrivacyReveals();
-  applyAppearance(false);
-
-if (typeof ResizeObserver === "function") {
-  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
-  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
-  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
-}
+  applyAppearance({ animatePills: false });
   renderCurrentView();
 });
 
 const handleSystemThemeChange = () => {
-  if (themeMode === "system") applyAppearance(false);
-
-if (typeof ResizeObserver === "function") {
-  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
-  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
-  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
-}
+  if (themeMode === "system") applyAppearance({ animatePills: false });
 };
 if (typeof systemColorSchemeQuery.addEventListener === "function") {
   systemColorSchemeQuery.addEventListener("change", handleSystemThemeChange);
 } else if (typeof systemColorSchemeQuery.addListener === "function") {
   systemColorSchemeQuery.addListener(handleSystemThemeChange);
 }
+
+if (typeof ResizeObserver === "function") {
+  const appearanceResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
+  if (pageThemeModeGroup) appearanceResizeObserver.observe(pageThemeModeGroup);
+  if (pageDensityGroup) appearanceResizeObserver.observe(pageDensityGroup);
+}
+window.addEventListener("resize", () => syncAllSegmentedPills(false));
 
 homeSummaryEl?.addEventListener("click", () => {
   if (!privacyMode) return;
@@ -1215,13 +1194,7 @@ homeSummaryEl?.addEventListener("keydown", (event) => {
   }
 });
 
-applyAppearance(false);
-
-if (typeof ResizeObserver === "function") {
-  const segmentedResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
-  if (pageThemeModeGroup) segmentedResizeObserver.observe(pageThemeModeGroup);
-  if (pageDensityGroup) segmentedResizeObserver.observe(pageDensityGroup);
-}
+applyAppearance();
 
 // ===============================================================
 // Auth UI (Login + 2-Step Signup + Profile)
@@ -3973,7 +3946,7 @@ function renderCurrentView() {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
     populateProfileView();
-    requestAnimationFrame(() => syncAllSegmentedPills(false));
+    syncAllSegmentedPills(false);
   } else {
     renderPeople();
   }
