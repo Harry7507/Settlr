@@ -2763,8 +2763,83 @@ button.person-balance:active {
 .admin-panel[hidden],
 #profile-view-admin-badge[hidden],
 #page-settings-admin-section[hidden],
+#profile-import-local-section[hidden],
 .app-config-banner[hidden] {
   display: none;
+}
+
+.import-preview-list {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-page);
+  overflow: hidden;
+}
+
+.import-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.import-preview-row:last-child {
+  border-bottom: none;
+}
+
+.import-preview-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.import-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.import-preview-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.import-preview-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.import-preview-balance {
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.import-preview-balance--receive {
+  color: var(--brand-teal);
+}
+
+.import-preview-balance--give {
+  color: var(--brand-coral);
+}
+
+.import-preview-more {
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+  background-color: var(--bg-surface);
 }
 
 .modal-footer-actions {

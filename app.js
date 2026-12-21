@@ -30,6 +30,7 @@ import {
   migratePrivateEntriesToLink,
   deleteLinkDoc,
   savePrivateEntry,
+  importLocalLedgerToCloud,
   updatePrivateEntryDoc,
   deletePrivateEntryDoc,
   clearAllPrivateEntries,
@@ -46,7 +47,7 @@ import {
   fetchAdminInsiderSnapshot,
   adminCleanupUserDocs,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=16";
+} from "./firebase-service.js?v=1.26";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -58,6 +59,7 @@ const STORAGE_KEY_DENSITY = "settlr-density";
 const STORAGE_KEY_PRIVACY = "settlr-privacy";
 const STORAGE_KEY_QUICK_AMOUNTS = "settlr-quick-amounts";
 const STORAGE_KEY_QUICK_NOTES = "settlr-quick-notes";
+const STORAGE_KEY_IMPORT_DISMISSED = "settlr-import-dismissed-uid";
 
 const themeColorMeta = document.querySelector("#theme-color-meta");
 const brandLink = document.querySelector(".brand");
@@ -123,6 +125,9 @@ const pageThemeModeGroup = document.querySelector("#page-theme-mode-group");
 const pageOledToggle = document.querySelector("#page-oled-toggle");
 const pageDensityGroup = document.querySelector("#page-density-group");
 const pagePrivacyToggle = document.querySelector("#page-privacy-toggle");
+const profileImportLocalSection = document.querySelector("#profile-import-local-section");
+const profileImportLocalSummary = document.querySelector("#profile-import-local-summary");
+const profileImportLocalBtn = document.querySelector("#profile-import-local-btn");
 const pageSettingsAdminSection = document.querySelector("#page-settings-admin-section");
 const pageSettingsAdminBtn = document.querySelector("#page-settings-admin-btn");
 
@@ -318,6 +323,15 @@ const personHistoryClose = document.querySelector("#person-history-close");
 const personHistoryList = document.querySelector("#person-history-list");
 const personHistoryEmpty = document.querySelector("#person-history-empty");
 
+// Import Local Ledger Modal
+const importLocalBackdrop = document.querySelector("#import-local-backdrop");
+const importLocalClose = document.querySelector("#import-local-close");
+const importLocalSubtitle = document.querySelector("#import-local-subtitle");
+const importLocalPreview = document.querySelector("#import-local-preview");
+const importLocalError = document.querySelector("#import-local-error");
+const importLocalSkip = document.querySelector("#import-local-skip");
+const importLocalConfirm = document.querySelector("#import-local-confirm");
+
 // Confirm Modal
 const confirmBackdrop = document.querySelector("#confirm-backdrop");
 const confirmClose = document.querySelector("#confirm-close");
@@ -348,6 +362,11 @@ let adminActiveTab = "overview";
 let cloudFriends = [];
 let cloudPrivateEntries = [];
 let cloudLinks = [];
+let cloudFriendsLoaded = false;
+let cloudPrivateLoaded = false;
+let cloudLinksLoaded = false;
+let importPromptOfferedForUid = null;
+let importPromptTimer = null;
 const cloudLinkTxMap = new Map();
 const cloudLinkUnsubs = new Map();
 let cloudUnsubs = [];
@@ -569,6 +588,7 @@ function loadLocalPeople() {
 
 function saveLocalPeople() {
   localStorage.setItem(STORAGE_KEY_PEOPLE, JSON.stringify(localPeople));
+  if (localPeople.length > 0) localStorage.removeItem(STORAGE_KEY_IMPORT_DISMISSED);
 }
 
 function loadLocalDirectory() {
@@ -585,6 +605,7 @@ function loadLocalDirectory() {
 
 function saveLocalDirectory() {
   localStorage.setItem(STORAGE_KEY_DIRECTORY, JSON.stringify(localDirectory));
+  if (localDirectory.length > 0) localStorage.removeItem(STORAGE_KEY_IMPORT_DISMISSED);
 }
 
 function loadLocalHistory() {
@@ -607,6 +628,7 @@ function loadLocalHistory() {
 
 function saveLocalHistory() {
   localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(localHistoryEntries));
+  if (localHistoryEntries.length > 0) localStorage.removeItem(STORAGE_KEY_IMPORT_DISMISSED);
 }
 
 function syncLocalDirectory() {
@@ -1003,6 +1025,12 @@ const personHistoryModal = registerModal({
   focusOnOpen: () => personHistoryClose,
 });
 
+const importLocalModal = registerModal({
+  backdrop: importLocalBackdrop,
+  closeButtons: [importLocalClose],
+  focusOnOpen: () => importLocalConfirm,
+});
+
 const confirmModal = registerModal({
   backdrop: confirmBackdrop,
   closeButtons: [confirmClose, confirmCancel],
@@ -1263,6 +1291,17 @@ function populateProfileView() {
   }
   if (pageSettingsAdminSection) pageSettingsAdminSection.hidden = !isAdmin;
 
+  if (profileImportLocalSection) {
+    const showImport = signedIn && hasLocalLedgerData();
+    profileImportLocalSection.hidden = !showImport;
+    if (showImport && profileImportLocalSummary) {
+      const { friendsCount, entriesCount } = getLocalImportSummary();
+      const friendWord = friendsCount === 1 ? "friend" : "friends";
+      const entryWord = entriesCount === 1 ? "entry" : "entries";
+      profileImportLocalSummary.textContent = `${friendsCount} local ${friendWord} · ${entriesCount} ${entryWord}`;
+    }
+  }
+
   if (!signedIn || !effective) return;
 
   renderAvatarContent(profilePageAvatar, effective);
@@ -1419,6 +1458,7 @@ loginForm?.addEventListener("submit", async (event) => {
 
   try {
     await loginWithIdentifier({ identifier, password });
+    localStorage.removeItem(STORAGE_KEY_IMPORT_DISMISSED);
     if (loginPassword) loginPassword.value = "";
     authModal.close();
   } catch (err) {
@@ -1528,6 +1568,7 @@ signupForm?.addEventListener("submit", async (event) => {
       username,
       avatarColorIndex: getNextAvatarColorIndex(),
     });
+    localStorage.removeItem(STORAGE_KEY_IMPORT_DISMISSED);
     signupDraft = null;
     if (signupPassword) signupPassword.value = "";
     authModal.close();
@@ -2007,9 +2048,321 @@ function teardownCloudSubscriptions() {
   cloudFriends = [];
   cloudPrivateEntries = [];
   cloudLinks = [];
+  cloudFriendsLoaded = false;
+  cloudPrivateLoaded = false;
+  cloudLinksLoaded = false;
+  importPromptOfferedForUid = null;
+  if (importPromptTimer) {
+    clearTimeout(importPromptTimer);
+    importPromptTimer = null;
+  }
   adminRecord = null;
   adminSnapshot = null;
 }
+
+function hasLocalLedgerData() {
+  return localDirectory.length > 0 || localPeople.length > 0 || localHistoryEntries.length > 0;
+}
+
+function getLocalImportSummary() {
+  syncLocalDirectory();
+  const items = localDirectory.map((d) => {
+    const entries = localHistoryEntries.filter((e) =>
+      e.personId
+        ? e.personId === d.id
+        : e.personName.trim().toLowerCase() === d.name.trim().toLowerCase()
+    );
+    const derived = computeChronologicalDerived(entries);
+    return {
+      friend: d,
+      entryCount: entries.length,
+      balance: derived.balance,
+      settled: derived.settled,
+    };
+  });
+  return {
+    friendsCount: items.length,
+    entriesCount: localHistoryEntries.length,
+    items,
+  };
+}
+
+function openImportLocalModal(trigger = null) {
+  if (!isCloudMode() || !hasLocalLedgerData() || !importLocalBackdrop) return;
+  const { friendsCount, entriesCount, items } = getLocalImportSummary();
+  const friendWord = friendsCount === 1 ? "friend" : "friends";
+  const entryWord = entriesCount === 1 ? "entry" : "entries";
+
+  if (importLocalSubtitle) {
+    importLocalSubtitle.textContent = `Found ${friendsCount} ${friendWord} and ${entriesCount} ${entryWord} on this device`;
+  }
+  if (importLocalError) importLocalError.hidden = true;
+  if (importLocalPreview) {
+    importLocalPreview.innerHTML = "";
+    const previewItems = items.slice(0, 5);
+    importLocalPreview.hidden = previewItems.length === 0;
+    previewItems.forEach(({ friend, entryCount, balance, settled }) => {
+      const row = document.createElement("div");
+      row.className = "import-preview-row";
+
+      const left = document.createElement("div");
+      left.className = "import-preview-left";
+      const avatarEl = document.createElement("div");
+      avatarEl.className = "person-avatar";
+      renderAvatarContent(avatarEl, { ...friend, avatar: null });
+
+      const meta = document.createElement("div");
+      meta.className = "import-preview-meta";
+      const nameEl = document.createElement("span");
+      nameEl.className = "import-preview-name";
+      nameEl.textContent = friend.name;
+      const subEl = document.createElement("span");
+      subEl.className = "import-preview-sub";
+      const eWord = entryCount === 1 ? "entry" : "entries";
+      subEl.textContent = `${entryCount} ${eWord}`;
+      meta.append(nameEl, subEl);
+      left.append(avatarEl, meta);
+
+      const balEl = document.createElement("span");
+      balEl.className = "import-preview-balance";
+      if (typeof balance === "number") {
+        if (privacyMode) {
+          balEl.textContent = "₹••••";
+        } else {
+          balEl.textContent = formatMoney(balance);
+          if (balance > 0) balEl.classList.add("import-preview-balance--receive");
+          else if (balance < 0) balEl.classList.add("import-preview-balance--give");
+        }
+      } else {
+        balEl.textContent = settled ? "Settled" : "—";
+      }
+
+      row.append(left, balEl);
+      importLocalPreview.appendChild(row);
+    });
+
+    if (items.length > 5) {
+      const moreEl = document.createElement("div");
+      moreEl.className = "import-preview-more";
+      moreEl.textContent = `+ ${items.length - 5} more`;
+      importLocalPreview.appendChild(moreEl);
+    }
+  }
+
+  importLocalModal.open(trigger);
+}
+
+function dismissImportLocalModal() {
+  if (currentUserProfile?.uid) {
+    localStorage.setItem(STORAGE_KEY_IMPORT_DISMISSED, currentUserProfile.uid);
+  }
+  importLocalModal.close();
+}
+
+function maybePromptLocalImport() {
+  if (!isCloudMode() || !currentUserProfile?.uid) return;
+  if (!cloudFriendsLoaded || !cloudPrivateLoaded || !cloudLinksLoaded) return;
+  if (!hasLocalLedgerData()) return;
+  if (importPromptOfferedForUid === currentUserProfile.uid) return;
+  if (localStorage.getItem(STORAGE_KEY_IMPORT_DISMISSED) === currentUserProfile.uid) return;
+  if (importLocalBackdrop && !importLocalBackdrop.hidden) return;
+
+  importPromptOfferedForUid = currentUserProfile.uid;
+  const openDelayed = () => {
+    importPromptTimer = null;
+    if (!isCloudMode() || !hasLocalLedgerData()) return;
+    if (importLocalBackdrop && !importLocalBackdrop.hidden) return;
+    openImportLocalModal();
+  };
+
+  if (authBackdrop && !authBackdrop.hidden) {
+    importPromptTimer = setTimeout(openDelayed, 380);
+  } else {
+    openDelayed();
+  }
+}
+
+async function performLocalLedgerImport() {
+  if (!isCloudMode() || !currentUserProfile?.uid || !hasLocalLedgerData()) return;
+  if (importLocalError) importLocalError.hidden = true;
+  if (importLocalConfirm) {
+    importLocalConfirm.disabled = true;
+    importLocalConfirm.textContent = "Importing...";
+  }
+  if (importLocalSkip) importLocalSkip.disabled = true;
+
+  try {
+    syncLocalDirectory();
+    const uid = currentUserProfile.uid;
+    const now = Date.now();
+    const friendsToCreate = [];
+    const friendPatches = [];
+    const patchMap = new Map();
+    const localIdToCloudFriend = new Map();
+    const cloudById = new Set(cloudFriends.map((f) => f.id));
+
+    localDirectory.forEach((lf) => {
+      const cleanName = String(lf.name || "Friend").trim().slice(0, 60) || "Friend";
+      const normalized = cleanName.toLowerCase();
+      const existingCloud = cloudFriends.find(
+        (cf) => cf.name.trim().toLowerCase() === normalized
+      );
+
+      if (existingCloud) {
+        localIdToCloudFriend.set(lf.id, existingCloud);
+        const wantHome = Boolean(lf.onHome || localPeople.some((p) => p.id === lf.id));
+        const wantFav = Boolean(lf.favorite);
+        const patch = {};
+        if (wantHome && !existingCloud.onHome) patch.onHome = true;
+        if (wantFav && !existingCloud.favorite) patch.favorite = true;
+        if (Object.keys(patch).length > 0) {
+          patchMap.set(existingCloud.id, { ...(patchMap.get(existingCloud.id) || {}), ...patch });
+        }
+      } else {
+        const friendId = !cloudById.has(lf.id) ? lf.id : createId();
+        cloudById.add(friendId);
+        const colorIndex =
+          Number.isInteger(lf.avatarColorIndex) &&
+          lf.avatarColorIndex >= 0 &&
+          lf.avatarColorIndex <= 19
+            ? lf.avatarColorIndex
+            : getAvatarColorIndex({ id: friendId, name: cleanName });
+        const createdAt = Number.isInteger(lf.createdAt) ? Math.trunc(lf.createdAt) : now;
+        const friendDoc = {
+          id: friendId,
+          name: cleanName,
+          username: null,
+          phone: null,
+          linkedUid: null,
+          linkId: null,
+          linkStatus: "unlinked",
+          onHome: Boolean(lf.onHome || localPeople.some((p) => p.id === lf.id)),
+          favorite: Boolean(lf.favorite),
+          avatar: null,
+          avatarColorIndex: colorIndex,
+          createdAt,
+          updatedAt: now,
+        };
+        friendsToCreate.push(friendDoc);
+        localIdToCloudFriend.set(lf.id, friendDoc);
+      }
+    });
+
+    patchMap.forEach((patch, friendId) => {
+      friendPatches.push({ friendId, patch });
+    });
+
+    const existingPrivateIds = new Set(cloudPrivateEntries.map((e) => e.id));
+    const existingLinkTxIds = new Set();
+    cloudLinkTxMap.forEach((txs) => txs.forEach((tx) => existingLinkTxIds.add(tx.id)));
+
+    const privateEntriesToCreate = [];
+    const linkTransactionsToCreate = [];
+
+    localHistoryEntries.forEach((entry) => {
+      const targetFriend = entry.personId
+        ? localIdToCloudFriend.get(entry.personId)
+        : Array.from(localIdToCloudFriend.values()).find(
+            (f) => f.name.trim().toLowerCase() === String(entry.personName || "").trim().toLowerCase()
+          );
+      if (!targetFriend) return;
+
+      const entryType =
+        entry.type === "receive" || entry.type === "give" || entry.type === "settled"
+          ? entry.type
+          : null;
+      if (!entryType) return;
+
+      const rawAmount = typeof entry.amount === "number" ? roundCurrency(entry.amount) : null;
+      if (entryType !== "settled" && (!Number.isFinite(rawAmount) || rawAmount <= 0)) return;
+
+      const note = String(entry.note || "").trim().slice(0, 200);
+      const timestamp = Number.isFinite(entry.timestamp) ? Math.trunc(entry.timestamp) : now;
+
+      if (
+        targetFriend.linkStatus === "accepted" &&
+        targetFriend.linkId &&
+        targetFriend.linkedUid
+      ) {
+        const txId = !existingLinkTxIds.has(entry.id) ? entry.id : createId();
+        existingLinkTxIds.add(txId);
+        const isSettled = entryType === "settled";
+        linkTransactionsToCreate.push({
+          linkId: targetFriend.linkId,
+          tx: {
+            id: txId,
+            linkId: targetFriend.linkId,
+            creditorId: isSettled
+              ? null
+              : entryType === "receive"
+              ? uid
+              : targetFriend.linkedUid,
+            debtorId: isSettled
+              ? null
+              : entryType === "receive"
+              ? targetFriend.linkedUid
+              : uid,
+            type: isSettled ? "settled" : "entry",
+            amount: isSettled ? null : Number.isFinite(rawAmount) ? rawAmount : null,
+            note,
+            createdBy: uid,
+            timestamp,
+            updatedAt: now,
+          },
+        });
+      } else {
+        const entryId = !existingPrivateIds.has(entry.id) ? entry.id : createId();
+        existingPrivateIds.add(entryId);
+        privateEntriesToCreate.push({
+          id: entryId,
+          friendId: targetFriend.id,
+          type: entryType,
+          amount: entryType === "settled" ? (Number.isFinite(rawAmount) ? rawAmount : null) : rawAmount,
+          note,
+          timestamp,
+          updatedAt: now,
+        });
+      }
+    });
+
+    await importLocalLedgerToCloud(uid, {
+      friends: friendsToCreate,
+      friendPatches,
+      privateEntries: privateEntriesToCreate,
+      linkTransactions: linkTransactionsToCreate,
+    });
+
+    localPeople = [];
+    localDirectory = [];
+    localHistoryEntries = [];
+    saveLocalPeople();
+    saveLocalDirectory();
+    saveLocalHistory();
+    localStorage.removeItem(STORAGE_KEY_IMPORT_DISMISSED);
+
+    importLocalModal.close();
+    updateAuthUI();
+    renderCurrentView();
+  } catch (err) {
+    showError(
+      importLocalError,
+      err?.message || "Could not import local ledger. Your local data is still safe."
+    );
+  } finally {
+    if (importLocalConfirm) {
+      importLocalConfirm.disabled = false;
+      importLocalConfirm.textContent = "Import to Account";
+    }
+    if (importLocalSkip) importLocalSkip.disabled = false;
+  }
+}
+
+importLocalSkip?.addEventListener("click", dismissImportLocalModal);
+importLocalClose?.addEventListener("click", dismissImportLocalModal);
+importLocalConfirm?.addEventListener("click", performLocalLedgerImport);
+profileImportLocalBtn?.addEventListener("click", () =>
+  openImportLocalModal(profileImportLocalBtn)
+);
 
 function syncCloudLinkListeners() {
   if (!isCloudMode()) return;
@@ -2089,29 +2442,35 @@ function startCloudSubscriptions(profile) {
   cloudUnsubs.push(
     subscribeUserFriends(profile.uid, (items) => {
       cloudFriends = items;
+      cloudFriendsLoaded = true;
       syncCloudLinkListeners();
       updateAuthUI();
       renderCurrentView();
       refreshOpenFriendModals();
+      maybePromptLocalImport();
     })
   );
 
   cloudUnsubs.push(
     subscribePrivateEntries(profile.uid, (items) => {
       cloudPrivateEntries = items;
+      cloudPrivateLoaded = true;
       syncCloudLinkListeners();
       renderCurrentView();
       refreshOpenFriendModals();
+      maybePromptLocalImport();
     })
   );
 
   cloudUnsubs.push(
     subscribeUserLinks(profile.uid, (links) => {
       cloudLinks = links;
+      cloudLinksLoaded = true;
       syncCloudLinkListeners();
       updateAuthUI();
       renderCurrentView();
       refreshOpenFriendModals();
+      maybePromptLocalImport();
     })
   );
 }

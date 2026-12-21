@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.25" />
+  <link rel="stylesheet" href="styles.css?v=1.26" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -528,6 +528,28 @@
                 </form>
               </div>
               <p class="field-hint field-hint--ok" id="profile-pw-status" hidden></p>
+            </section>
+
+            <section
+              class="settings-page-section"
+              id="profile-import-local-section"
+              aria-labelledby="profile-import-local-heading"
+              hidden
+            >
+              <h2 class="settings-page-heading" id="profile-import-local-heading">Local Ledger</h2>
+              <div class="settings-page-row">
+                <div class="settings-item-info">
+                  <span class="settings-item-label">Import local data to account</span>
+                  <span class="settings-item-desc" id="profile-import-local-summary"></span>
+                </div>
+                <button
+                  type="button"
+                  class="btn-primary btn-compact"
+                  id="profile-import-local-btn"
+                >
+                  Import
+                </button>
+              </div>
             </section>
 
             <section
@@ -1382,6 +1404,49 @@
     </div>
   </div>
 
+  <div class="modal-backdrop modal-backdrop--sheet" id="import-local-backdrop" hidden>
+    <div
+      class="modal-dialog modal-dialog--sheet"
+      id="import-local-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="import-local-title"
+    >
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="import-local-title">Import Local Ledger?</h2>
+          <p class="modal-subtitle" id="import-local-subtitle"></p>
+        </div>
+        <button
+          type="button"
+          class="icon-close"
+          id="import-local-close"
+          aria-label="Close import modal"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-message" id="import-local-desc">
+          Move friends and history saved on this device into your cloud account. Matching names merge automatically without duplicates.
+        </p>
+        <div class="import-preview-list" id="import-local-preview"></div>
+        <p class="field-error" id="import-local-error" hidden></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="import-local-skip">Skip for now</button>
+        <button type="button" class="btn-primary" id="import-local-confirm">Import to Account</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="confirm-backdrop" hidden>
     <div
       class="modal-dialog"
@@ -1699,6 +1764,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=1.25"></script>
+  <script type="module" src="app.js?v=1.26"></script>
 </body>
 </html>

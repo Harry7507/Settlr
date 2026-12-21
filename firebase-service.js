@@ -793,6 +793,41 @@ export async function savePrivateEntry(uid, entry) {
   await setDoc(doc(db, "users", uid, "privateEntries", entry.id), entry);
 }
 
+export async function importLocalLedgerToCloud(
+  uid,
+  { friends = [], friendPatches = [], privateEntries = [], linkTransactions = [] } = {}
+) {
+  if (!uid) throw new Error("No active signed-in account.");
+
+  const ops = [];
+  friends.forEach((friend) => {
+    ops.push((batch) => batch.set(doc(db, "users", uid, "friends", friend.id), friend));
+  });
+  friendPatches.forEach(({ friendId, patch }) => {
+    ops.push((batch) =>
+      batch.update(doc(db, "users", uid, "friends", friendId), {
+        ...patch,
+        updatedAt: Date.now(),
+      })
+    );
+  });
+  privateEntries.forEach((entry) => {
+    ops.push((batch) => batch.set(doc(db, "users", uid, "privateEntries", entry.id), entry));
+  });
+  linkTransactions.forEach(({ linkId, tx }) => {
+    ops.push((batch) => batch.set(doc(db, "links", linkId, "transactions", tx.id), tx));
+  });
+
+  if (ops.length === 0) return;
+
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + CHUNK_SIZE).forEach((applyOp) => applyOp(batch));
+    await batch.commit();
+  }
+}
+
 export async function updatePrivateEntryDoc(uid, entryId, patch) {
   await updateDoc(doc(db, "users", uid, "privateEntries", entryId), {
     ...patch,
