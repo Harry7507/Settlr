@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.22" />
+  <link rel="stylesheet" href="styles.css?v=1.23" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -1244,6 +1244,9 @@
               <label class="outlined-label" for="tx-amount-input">Amount</label>
             </div>
             <p class="field-error" id="tx-amount-error" hidden></p>
+            <div class="tx-chips-block" id="tx-amount-chips-block">
+              <div class="tx-chips-row" id="tx-amount-chips" role="group" aria-label="Quick amounts"></div>
+            </div>
           </div>
           <div class="field-group">
             <div class="outlined-field">
@@ -1258,6 +1261,9 @@
               <label class="outlined-label" for="tx-note-input">
                 Note <span class="field-optional">(optional)</span>
               </label>
+            </div>
+            <div class="tx-chips-block" id="tx-note-chips-block">
+              <div class="tx-chips-row" id="tx-note-chips" role="group" aria-label="Quick notes"></div>
             </div>
           </div>
         </div>
@@ -1646,6 +1652,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=1.22"></script>
+  <script type="module" src="app.js?v=1.23"></script>
 </body>
 </html>

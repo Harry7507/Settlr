@@ -292,6 +292,8 @@ const txModalSubtitle = document.querySelector("#tx-modal-subtitle");
 const txAmountInput = document.querySelector("#tx-amount-input");
 const txNoteInput = document.querySelector("#tx-note-input");
 const txAmountError = document.querySelector("#tx-amount-error");
+const txAmountChips = document.querySelector("#tx-amount-chips");
+const txNoteChips = document.querySelector("#tx-note-chips");
 const txSubmitBtn = document.querySelector("#tx-submit-btn");
 
 // Person History Modal
@@ -2905,6 +2907,108 @@ friendSettingsForm?.addEventListener("submit", async (event) => {
 // Transactions (`+`, `−`, `Settled`, Edit, Delete)
 // ===============================================================
 
+const DEFAULT_QUICK_AMOUNTS = [50, 100, 500];
+const DEFAULT_QUICK_NOTES = ["Chai", "Lunch", "Cab", "Groceries", "Coffee"];
+
+function formatQuickAmountChipLabel(amount) {
+  return formatMoney(roundCurrency(amount));
+}
+
+function getRecentCustomNotes(baseNotes, maxExtra = 3) {
+  const seen = new Set(baseNotes.map((n) => n.toLowerCase()));
+  const extras = [];
+  for (const entry of getGlobalHistoryEntries()) {
+    const trimmed = typeof entry.note === "string" ? entry.note.trim() : "";
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    extras.push(trimmed);
+    if (extras.length >= maxExtra) break;
+  }
+  return extras;
+}
+
+function syncTxNoteChipsActive() {
+  if (!txNoteChips) return;
+  const current = (txNoteInput?.value || "").trim().toLowerCase();
+  txNoteChips.querySelectorAll(".tx-chip--note").forEach((chip) => {
+    const noteVal = (chip.dataset.note || "").trim().toLowerCase();
+    const isMatch = Boolean(current) && noteVal === current;
+    chip.classList.toggle("is-active", isMatch);
+    chip.setAttribute("aria-pressed", String(isMatch));
+  });
+}
+
+function renderTxAmountChips() {
+  if (!txAmountChips) return;
+  txAmountChips.innerHTML = "";
+
+  DEFAULT_QUICK_AMOUNTS.forEach((amount) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "tx-chip tx-chip--amount";
+    chip.dataset.amount = String(amount);
+    chip.textContent = formatQuickAmountChipLabel(amount);
+    chip.addEventListener("click", () => {
+      if (!txAmountInput) return;
+      const currentVal = Number.parseFloat(txAmountInput.value || "");
+      const base = Number.isFinite(currentVal) && currentVal > 0 ? currentVal : 0;
+      const next = roundCurrency(base + amount);
+      txAmountInput.value = String(next);
+      if (txAmountError) txAmountError.hidden = true;
+      renderTxAmountChips();
+    });
+    txAmountChips.appendChild(chip);
+  });
+
+  const currentVal = Number.parseFloat(txAmountInput?.value || "");
+  if (Number.isFinite(currentVal) && currentVal > 0) {
+    const clearChip = document.createElement("button");
+    clearChip.type = "button";
+    clearChip.className = "tx-chip tx-chip--clear";
+    clearChip.textContent = "Clear";
+    clearChip.addEventListener("click", () => {
+      if (!txAmountInput) return;
+      txAmountInput.value = "";
+      renderTxAmountChips();
+      txAmountInput.focus();
+    });
+    txAmountChips.appendChild(clearChip);
+  }
+}
+
+function renderTxNoteChips() {
+  if (!txNoteChips) return;
+  txNoteChips.innerHTML = "";
+  const notes = [...DEFAULT_QUICK_NOTES, ...getRecentCustomNotes(DEFAULT_QUICK_NOTES, 3)];
+
+  notes.forEach((note) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "tx-chip tx-chip--note";
+    chip.dataset.note = note;
+    chip.textContent = note;
+    chip.setAttribute("aria-pressed", "false");
+    chip.addEventListener("click", () => {
+      if (!txNoteInput) return;
+      const current = txNoteInput.value.trim().toLowerCase();
+      txNoteInput.value = current === note.toLowerCase() ? "" : note;
+      syncTxNoteChipsActive();
+    });
+    txNoteChips.appendChild(chip);
+  });
+
+  syncTxNoteChipsActive();
+}
+
+txAmountInput?.addEventListener("input", () => {
+  if (txAmountError && !txAmountError.hidden) txAmountError.hidden = true;
+  renderTxAmountChips();
+});
+
+txNoteInput?.addEventListener("input", syncTxNoteChipsActive);
+
 function openTxModal(friendId, mode, trigger) {
   const friend = getAllFriends().find((f) => f.id === friendId);
   if (!friend) return;
@@ -2926,6 +3030,8 @@ function openTxModal(friendId, mode, trigger) {
   if (txAmountInput) txAmountInput.value = "";
   if (txNoteInput) txNoteInput.value = "";
   if (txAmountError) txAmountError.hidden = true;
+  renderTxAmountChips();
+  renderTxNoteChips();
 
   txModal.open(trigger);
 }
@@ -2955,6 +3061,8 @@ function openEditHistoryModal(entry, trigger) {
   if (txAmountInput) txAmountInput.value = String(entry.amount);
   if (txNoteInput) txNoteInput.value = entry.note || "";
   if (txAmountError) txAmountError.hidden = true;
+  renderTxAmountChips();
+  renderTxNoteChips();
 
   txModal.open(trigger);
 }
