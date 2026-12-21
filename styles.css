@@ -2189,6 +2189,98 @@ button.person-balance:active {
   color: var(--brand-coral);
 }
 
+.tx-chip--customize {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.tx-chip--customize:hover,
+.tx-chip--customize.is-active {
+  background-color: var(--accent-soft);
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tx-chip--removable {
+  border-style: dashed;
+  padding-right: 9px;
+}
+
+.tx-chip--removable:hover {
+  background-color: var(--coral-soft);
+  border-color: var(--brand-coral);
+  color: var(--brand-coral);
+}
+
+.tx-chip-remove {
+  font-size: 0.85em;
+  opacity: 0.78;
+  line-height: 1;
+}
+
+.tx-custom-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tx-custom-panel[hidden] {
+  display: none;
+}
+
+.tx-custom-panel:not([hidden]) {
+  animation: panelFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tx-custom-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tx-custom-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tx-custom-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.tx-custom-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tx-custom-actions .field-hint {
+  margin: 0;
+}
+
+.tx-custom-actions .btn-link-muted {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .btn-link-coral {
   padding: 4px 2px;
   border: none;

@@ -56,6 +56,7 @@ const STORAGE_KEY_THEME_MODE = "settlr-theme-mode";
 const STORAGE_KEY_OLED = "settlr-oled";
 const STORAGE_KEY_DENSITY = "settlr-density";
 const STORAGE_KEY_PRIVACY = "settlr-privacy";
+const STORAGE_KEY_QUICK_AMOUNTS = "settlr-quick-amounts";
 
 const themeColorMeta = document.querySelector("#theme-color-meta");
 const brandLink = document.querySelector(".brand");
@@ -293,6 +294,11 @@ const txAmountInput = document.querySelector("#tx-amount-input");
 const txNoteInput = document.querySelector("#tx-note-input");
 const txAmountError = document.querySelector("#tx-amount-error");
 const txAmountChips = document.querySelector("#tx-amount-chips");
+const txCustomAmountsPanel = document.querySelector("#tx-custom-amounts-panel");
+const txCustomAmountInput = document.querySelector("#tx-custom-amount-input");
+const txCustomAmountAddBtn = document.querySelector("#tx-custom-amount-add");
+const txCustomAmountError = document.querySelector("#tx-custom-amount-error");
+const txCustomAmountsResetBtn = document.querySelector("#tx-custom-amounts-reset");
 const txNoteChips = document.querySelector("#tx-note-chips");
 const txSubmitBtn = document.querySelector("#tx-submit-btn");
 
@@ -2908,7 +2914,34 @@ friendSettingsForm?.addEventListener("submit", async (event) => {
 // ===============================================================
 
 const DEFAULT_QUICK_AMOUNTS = [50, 100, 500];
+const MAX_QUICK_AMOUNTS = 8;
 const DEFAULT_QUICK_NOTES = ["Chai", "Lunch", "Cab", "Groceries", "Coffee"];
+let txCustomizingAmounts = false;
+
+function loadQuickAmounts() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_QUICK_AMOUNTS);
+    if (!raw) return [...DEFAULT_QUICK_AMOUNTS];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_QUICK_AMOUNTS];
+    const cleaned = [];
+    parsed.forEach((n) => {
+      const val = roundCurrency(Number(n));
+      if (Number.isFinite(val) && val > 0 && val <= 10000000 && !cleaned.includes(val)) {
+        cleaned.push(val);
+      }
+    });
+    return cleaned.slice(0, MAX_QUICK_AMOUNTS);
+  } catch {
+    return [...DEFAULT_QUICK_AMOUNTS];
+  }
+}
+
+let quickAmounts = loadQuickAmounts();
+
+function saveQuickAmounts() {
+  localStorage.setItem(STORAGE_KEY_QUICK_AMOUNTS, JSON.stringify(quickAmounts));
+}
 
 function formatQuickAmountChipLabel(amount) {
   return formatMoney(roundCurrency(amount));
@@ -2944,39 +2977,127 @@ function renderTxAmountChips() {
   if (!txAmountChips) return;
   txAmountChips.innerHTML = "";
 
-  DEFAULT_QUICK_AMOUNTS.forEach((amount) => {
+  if (txCustomAmountsPanel) {
+    txCustomAmountsPanel.hidden = !txCustomizingAmounts;
+  }
+
+  quickAmounts.forEach((amount) => {
     const chip = document.createElement("button");
     chip.type = "button";
-    chip.className = "tx-chip tx-chip--amount";
+    chip.className = txCustomizingAmounts
+      ? "tx-chip tx-chip--amount tx-chip--removable"
+      : "tx-chip tx-chip--amount";
     chip.dataset.amount = String(amount);
-    chip.textContent = formatQuickAmountChipLabel(amount);
-    chip.addEventListener("click", () => {
-      if (!txAmountInput) return;
-      const currentVal = Number.parseFloat(txAmountInput.value || "");
-      const base = Number.isFinite(currentVal) && currentVal > 0 ? currentVal : 0;
-      const next = roundCurrency(base + amount);
-      txAmountInput.value = String(next);
-      if (txAmountError) txAmountError.hidden = true;
-      renderTxAmountChips();
-    });
+    const labelText = formatQuickAmountChipLabel(amount);
+    if (txCustomizingAmounts) {
+      chip.innerHTML = `<span>${labelText}</span><span class="tx-chip-remove" aria-hidden="true">×</span>`;
+      chip.setAttribute("aria-label", `Remove ${labelText} preset`);
+      chip.title = `Remove ${labelText}`;
+      chip.addEventListener("click", () => {
+        quickAmounts = quickAmounts.filter((item) => item !== amount);
+        saveQuickAmounts();
+        if (txCustomAmountError) txCustomAmountError.hidden = true;
+        renderTxAmountChips();
+      });
+    } else {
+      chip.textContent = labelText;
+      chip.addEventListener("click", () => {
+        if (!txAmountInput) return;
+        const currentVal = Number.parseFloat(txAmountInput.value || "");
+        const base = Number.isFinite(currentVal) && currentVal > 0 ? currentVal : 0;
+        const next = roundCurrency(base + amount);
+        txAmountInput.value = String(next);
+        if (txAmountError) txAmountError.hidden = true;
+        renderTxAmountChips();
+      });
+    }
     txAmountChips.appendChild(chip);
   });
 
-  const currentVal = Number.parseFloat(txAmountInput?.value || "");
-  if (Number.isFinite(currentVal) && currentVal > 0) {
-    const clearChip = document.createElement("button");
-    clearChip.type = "button";
-    clearChip.className = "tx-chip tx-chip--clear";
-    clearChip.textContent = "Clear";
-    clearChip.addEventListener("click", () => {
-      if (!txAmountInput) return;
-      txAmountInput.value = "";
-      renderTxAmountChips();
-      txAmountInput.focus();
-    });
-    txAmountChips.appendChild(clearChip);
+  if (!txCustomizingAmounts) {
+    const currentVal = Number.parseFloat(txAmountInput?.value || "");
+    if (Number.isFinite(currentVal) && currentVal > 0) {
+      const clearChip = document.createElement("button");
+      clearChip.type = "button";
+      clearChip.className = "tx-chip tx-chip--clear";
+      clearChip.textContent = "Clear";
+      clearChip.addEventListener("click", () => {
+        if (!txAmountInput) return;
+        txAmountInput.value = "";
+        renderTxAmountChips();
+        txAmountInput.focus();
+      });
+      txAmountChips.appendChild(clearChip);
+    }
   }
+
+  const customizeChip = document.createElement("button");
+  customizeChip.type = "button";
+  customizeChip.id = "tx-amounts-edit-btn";
+  customizeChip.className = txCustomizingAmounts
+    ? "tx-chip tx-chip--customize is-active"
+    : "tx-chip tx-chip--customize";
+  customizeChip.textContent = txCustomizingAmounts ? "Done" : "Customize";
+  customizeChip.setAttribute("aria-expanded", String(txCustomizingAmounts));
+  customizeChip.addEventListener("click", () => {
+    txCustomizingAmounts = !txCustomizingAmounts;
+    if (txCustomAmountError) txCustomAmountError.hidden = true;
+    renderTxAmountChips();
+    if (txCustomizingAmounts) txCustomAmountInput?.focus();
+  });
+  txAmountChips.appendChild(customizeChip);
 }
+
+function addCustomQuickAmount() {
+  if (!txCustomAmountInput) return;
+  if (txCustomAmountError) txCustomAmountError.hidden = true;
+
+  if (quickAmounts.length >= MAX_QUICK_AMOUNTS) {
+    showError(
+      txCustomAmountError,
+      `You can keep up to ${MAX_QUICK_AMOUNTS} quick amount chips.`,
+      txCustomAmountInput
+    );
+    return;
+  }
+
+  const raw = Number.parseFloat(txCustomAmountInput.value || "");
+  if (!Number.isFinite(raw) || raw <= 0) {
+    showError(txCustomAmountError, "Enter a custom amount greater than 0.", txCustomAmountInput);
+    return;
+  }
+  if (raw > 10000000) {
+    showError(txCustomAmountError, "Amount is too large for a quick chip.", txCustomAmountInput);
+    return;
+  }
+
+  const rounded = roundCurrency(raw);
+  if (quickAmounts.includes(rounded)) {
+    showError(txCustomAmountError, "That amount is already in your chips.", txCustomAmountInput);
+    return;
+  }
+
+  quickAmounts = [...quickAmounts, rounded].sort((a, b) => a - b);
+  saveQuickAmounts();
+  txCustomAmountInput.value = "";
+  renderTxAmountChips();
+  txCustomAmountInput.focus();
+}
+
+txCustomAmountAddBtn?.addEventListener("click", addCustomQuickAmount);
+txCustomAmountInput?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    addCustomQuickAmount();
+  }
+});
+txCustomAmountsResetBtn?.addEventListener("click", () => {
+  quickAmounts = [...DEFAULT_QUICK_AMOUNTS];
+  saveQuickAmounts();
+  if (txCustomAmountError) txCustomAmountError.hidden = true;
+  if (txCustomAmountInput) txCustomAmountInput.value = "";
+  renderTxAmountChips();
+});
 
 function renderTxNoteChips() {
   if (!txNoteChips) return;
@@ -3030,6 +3151,9 @@ function openTxModal(friendId, mode, trigger) {
   if (txAmountInput) txAmountInput.value = "";
   if (txNoteInput) txNoteInput.value = "";
   if (txAmountError) txAmountError.hidden = true;
+  if (txCustomAmountError) txCustomAmountError.hidden = true;
+  if (txCustomAmountInput) txCustomAmountInput.value = "";
+  txCustomizingAmounts = false;
   renderTxAmountChips();
   renderTxNoteChips();
 
@@ -3061,6 +3185,9 @@ function openEditHistoryModal(entry, trigger) {
   if (txAmountInput) txAmountInput.value = String(entry.amount);
   if (txNoteInput) txNoteInput.value = entry.note || "";
   if (txAmountError) txAmountError.hidden = true;
+  if (txCustomAmountError) txCustomAmountError.hidden = true;
+  if (txCustomAmountInput) txCustomAmountInput.value = "";
+  txCustomizingAmounts = false;
   renderTxAmountChips();
   renderTxNoteChips();
 
@@ -3069,6 +3196,9 @@ function openEditHistoryModal(entry, trigger) {
 
 txForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (document.activeElement === txCustomAmountInput) {
+    return;
+  }
   if (!activeTx) return;
 
   const amount = Number.parseFloat(txAmountInput?.value || "");

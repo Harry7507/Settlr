@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.23" />
+  <link rel="stylesheet" href="styles.css?v=1.24" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -1246,6 +1246,30 @@
             <p class="field-error" id="tx-amount-error" hidden></p>
             <div class="tx-chips-block" id="tx-amount-chips-block">
               <div class="tx-chips-row" id="tx-amount-chips" role="group" aria-label="Quick amounts"></div>
+              <div class="tx-custom-panel" id="tx-custom-amounts-panel" hidden>
+                <div class="tx-custom-form">
+                  <input
+                    type="number"
+                    inputmode="decimal"
+                    step="any"
+                    min="1"
+                    class="tx-custom-input"
+                    id="tx-custom-amount-input"
+                    placeholder="Custom ₹ (e.g. 250)"
+                    aria-label="Custom quick amount"
+                  />
+                  <button type="button" class="btn-secondary btn-compact" id="tx-custom-amount-add">
+                    Add
+                  </button>
+                </div>
+                <p class="field-error" id="tx-custom-amount-error" hidden></p>
+                <div class="tx-custom-actions">
+                  <span class="field-hint">Tap a chip above to remove it</span>
+                  <button type="button" class="btn-link-muted" id="tx-custom-amounts-reset">
+                    Reset defaults
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <div class="field-group">
@@ -1652,6 +1676,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=1.23"></script>
+  <script type="module" src="app.js?v=1.24"></script>
 </body>
 </html>
