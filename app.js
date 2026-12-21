@@ -57,6 +57,7 @@ const STORAGE_KEY_OLED = "settlr-oled";
 const STORAGE_KEY_DENSITY = "settlr-density";
 const STORAGE_KEY_PRIVACY = "settlr-privacy";
 const STORAGE_KEY_QUICK_AMOUNTS = "settlr-quick-amounts";
+const STORAGE_KEY_QUICK_NOTES = "settlr-quick-notes";
 
 const themeColorMeta = document.querySelector("#theme-color-meta");
 const brandLink = document.querySelector(".brand");
@@ -300,6 +301,11 @@ const txCustomAmountAddBtn = document.querySelector("#tx-custom-amount-add");
 const txCustomAmountError = document.querySelector("#tx-custom-amount-error");
 const txCustomAmountsResetBtn = document.querySelector("#tx-custom-amounts-reset");
 const txNoteChips = document.querySelector("#tx-note-chips");
+const txCustomNotesPanel = document.querySelector("#tx-custom-notes-panel");
+const txCustomNoteInput = document.querySelector("#tx-custom-note-input");
+const txCustomNoteAddBtn = document.querySelector("#tx-custom-note-add");
+const txCustomNoteError = document.querySelector("#tx-custom-note-error");
+const txCustomNotesResetBtn = document.querySelector("#tx-custom-notes-reset");
 const txSubmitBtn = document.querySelector("#tx-submit-btn");
 
 // Person History Modal
@@ -2916,7 +2922,9 @@ friendSettingsForm?.addEventListener("submit", async (event) => {
 const DEFAULT_QUICK_AMOUNTS = [50, 100, 500];
 const MAX_QUICK_AMOUNTS = 8;
 const DEFAULT_QUICK_NOTES = ["Chai", "Lunch", "Cab", "Groceries", "Coffee"];
+const MAX_QUICK_NOTES = 10;
 let txCustomizingAmounts = false;
+let txCustomizingNotes = false;
 
 function loadQuickAmounts() {
   try {
@@ -2937,10 +2945,37 @@ function loadQuickAmounts() {
   }
 }
 
+function loadQuickNotes() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_QUICK_NOTES);
+    if (!raw) return [...DEFAULT_QUICK_NOTES];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_QUICK_NOTES];
+    const seen = new Set();
+    const cleaned = [];
+    parsed.forEach((item) => {
+      const trimmed = typeof item === "string" ? item.trim() : "";
+      if (!trimmed || trimmed.length > 24) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      cleaned.push(trimmed);
+    });
+    return cleaned.slice(0, MAX_QUICK_NOTES);
+  } catch {
+    return [...DEFAULT_QUICK_NOTES];
+  }
+}
+
 let quickAmounts = loadQuickAmounts();
+let quickNotes = loadQuickNotes();
 
 function saveQuickAmounts() {
   localStorage.setItem(STORAGE_KEY_QUICK_AMOUNTS, JSON.stringify(quickAmounts));
+}
+
+function saveQuickNotes() {
+  localStorage.setItem(STORAGE_KEY_QUICK_NOTES, JSON.stringify(quickNotes));
 }
 
 function formatQuickAmountChipLabel(amount) {
@@ -3102,26 +3137,118 @@ txCustomAmountsResetBtn?.addEventListener("click", () => {
 function renderTxNoteChips() {
   if (!txNoteChips) return;
   txNoteChips.innerHTML = "";
-  const notes = [...DEFAULT_QUICK_NOTES, ...getRecentCustomNotes(DEFAULT_QUICK_NOTES, 3)];
 
-  notes.forEach((note) => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "tx-chip tx-chip--note";
-    chip.dataset.note = note;
-    chip.textContent = note;
-    chip.setAttribute("aria-pressed", "false");
-    chip.addEventListener("click", () => {
-      if (!txNoteInput) return;
-      const current = txNoteInput.value.trim().toLowerCase();
-      txNoteInput.value = current === note.toLowerCase() ? "" : note;
-      syncTxNoteChipsActive();
+  if (txCustomNotesPanel) {
+    txCustomNotesPanel.hidden = !txCustomizingNotes;
+  }
+
+  if (txCustomizingNotes) {
+    quickNotes.forEach((note) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "tx-chip tx-chip--note tx-chip--removable";
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = note;
+      const removeSpan = document.createElement("span");
+      removeSpan.className = "tx-chip-remove";
+      removeSpan.setAttribute("aria-hidden", "true");
+      removeSpan.textContent = "×";
+      chip.append(labelSpan, removeSpan);
+      chip.setAttribute("aria-label", `Remove ${note} note preset`);
+      chip.title = `Remove ${note}`;
+      chip.addEventListener("click", () => {
+        quickNotes = quickNotes.filter((n) => n.toLowerCase() !== note.toLowerCase());
+        saveQuickNotes();
+        if (txCustomNoteError) txCustomNoteError.hidden = true;
+        renderTxNoteChips();
+      });
+      txNoteChips.appendChild(chip);
     });
-    txNoteChips.appendChild(chip);
-  });
+  } else {
+    const notes = [...quickNotes, ...getRecentCustomNotes(quickNotes, 3)];
+    notes.forEach((note) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "tx-chip tx-chip--note";
+      chip.dataset.note = note;
+      chip.textContent = note;
+      chip.setAttribute("aria-pressed", "false");
+      chip.addEventListener("click", () => {
+        if (!txNoteInput) return;
+        const current = txNoteInput.value.trim().toLowerCase();
+        txNoteInput.value = current === note.toLowerCase() ? "" : note;
+        syncTxNoteChipsActive();
+      });
+      txNoteChips.appendChild(chip);
+    });
+    syncTxNoteChipsActive();
+  }
 
-  syncTxNoteChipsActive();
+  const customizeChip = document.createElement("button");
+  customizeChip.type = "button";
+  customizeChip.id = "tx-notes-edit-btn";
+  customizeChip.className = txCustomizingNotes
+    ? "tx-chip tx-chip--customize is-active"
+    : "tx-chip tx-chip--customize";
+  customizeChip.textContent = txCustomizingNotes ? "Done" : "Customize";
+  customizeChip.setAttribute("aria-expanded", String(txCustomizingNotes));
+  customizeChip.addEventListener("click", () => {
+    txCustomizingNotes = !txCustomizingNotes;
+    if (txCustomNoteError) txCustomNoteError.hidden = true;
+    renderTxNoteChips();
+    if (txCustomizingNotes) txCustomNoteInput?.focus();
+  });
+  txNoteChips.appendChild(customizeChip);
 }
+
+function addCustomQuickNote() {
+  if (!txCustomNoteInput) return;
+  if (txCustomNoteError) txCustomNoteError.hidden = true;
+
+  if (quickNotes.length >= MAX_QUICK_NOTES) {
+    showError(
+      txCustomNoteError,
+      `You can keep up to ${MAX_QUICK_NOTES} quick note chips.`,
+      txCustomNoteInput
+    );
+    return;
+  }
+
+  const trimmed = txCustomNoteInput.value.trim();
+  if (!trimmed) {
+    showError(txCustomNoteError, "Enter a note label first.", txCustomNoteInput);
+    return;
+  }
+  if (trimmed.length > 24) {
+    showError(txCustomNoteError, "Keep custom notes under 24 characters.", txCustomNoteInput);
+    return;
+  }
+  if (quickNotes.some((n) => n.toLowerCase() === trimmed.toLowerCase())) {
+    showError(txCustomNoteError, "That note is already in your chips.", txCustomNoteInput);
+    return;
+  }
+
+  quickNotes = [...quickNotes, trimmed];
+  saveQuickNotes();
+  txCustomNoteInput.value = "";
+  renderTxNoteChips();
+  txCustomNoteInput.focus();
+}
+
+txCustomNoteAddBtn?.addEventListener("click", addCustomQuickNote);
+txCustomNoteInput?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    addCustomQuickNote();
+  }
+});
+txCustomNotesResetBtn?.addEventListener("click", () => {
+  quickNotes = [...DEFAULT_QUICK_NOTES];
+  saveQuickNotes();
+  if (txCustomNoteError) txCustomNoteError.hidden = true;
+  if (txCustomNoteInput) txCustomNoteInput.value = "";
+  renderTxNoteChips();
+});
 
 txAmountInput?.addEventListener("input", () => {
   if (txAmountError && !txAmountError.hidden) txAmountError.hidden = true;
@@ -3152,8 +3279,11 @@ function openTxModal(friendId, mode, trigger) {
   if (txNoteInput) txNoteInput.value = "";
   if (txAmountError) txAmountError.hidden = true;
   if (txCustomAmountError) txCustomAmountError.hidden = true;
+  if (txCustomNoteError) txCustomNoteError.hidden = true;
   if (txCustomAmountInput) txCustomAmountInput.value = "";
+  if (txCustomNoteInput) txCustomNoteInput.value = "";
   txCustomizingAmounts = false;
+  txCustomizingNotes = false;
   renderTxAmountChips();
   renderTxNoteChips();
 
@@ -3186,8 +3316,11 @@ function openEditHistoryModal(entry, trigger) {
   if (txNoteInput) txNoteInput.value = entry.note || "";
   if (txAmountError) txAmountError.hidden = true;
   if (txCustomAmountError) txCustomAmountError.hidden = true;
+  if (txCustomNoteError) txCustomNoteError.hidden = true;
   if (txCustomAmountInput) txCustomAmountInput.value = "";
+  if (txCustomNoteInput) txCustomNoteInput.value = "";
   txCustomizingAmounts = false;
+  txCustomizingNotes = false;
   renderTxAmountChips();
   renderTxNoteChips();
 
@@ -3196,7 +3329,10 @@ function openEditHistoryModal(entry, trigger) {
 
 txForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (document.activeElement === txCustomAmountInput) {
+  if (
+    document.activeElement === txCustomAmountInput ||
+    document.activeElement === txCustomNoteInput
+  ) {
     return;
   }
   if (!activeTx) return;

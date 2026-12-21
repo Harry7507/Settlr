@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.24" />
+  <link rel="stylesheet" href="styles.css?v=1.25" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -1288,6 +1288,29 @@
             </div>
             <div class="tx-chips-block" id="tx-note-chips-block">
               <div class="tx-chips-row" id="tx-note-chips" role="group" aria-label="Quick notes"></div>
+              <div class="tx-custom-panel" id="tx-custom-notes-panel" hidden>
+                <div class="tx-custom-form">
+                  <input
+                    type="text"
+                    class="tx-custom-input"
+                    id="tx-custom-note-input"
+                    placeholder="Custom note (e.g. Auto)"
+                    autocomplete="off"
+                    maxlength="24"
+                    aria-label="Custom quick note"
+                  />
+                  <button type="button" class="btn-secondary btn-compact" id="tx-custom-note-add">
+                    Add
+                  </button>
+                </div>
+                <p class="field-error" id="tx-custom-note-error" hidden></p>
+                <div class="tx-custom-actions">
+                  <span class="field-hint">Tap a chip above to remove it</span>
+                  <button type="button" class="btn-link-muted" id="tx-custom-notes-reset">
+                    Reset defaults
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1676,6 +1699,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=1.24"></script>
+  <script type="module" src="app.js?v=1.25"></script>
 </body>
 </html>

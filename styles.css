@@ -2259,6 +2259,16 @@ button.person-balance:active {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.tx-custom-input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+.tx-custom-input[type="number"]::-webkit-outer-spin-button,
+.tx-custom-input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .tx-custom-input:focus {
   outline: none;
   border-color: var(--accent);
