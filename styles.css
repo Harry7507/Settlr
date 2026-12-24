@@ -250,9 +250,9 @@ textarea {
   justify-content: center;
   padding: 20px;
   background-color: var(--backdrop-color);
-  backdrop-filter: blur(4px);
   opacity: 0;
-  transition: opacity 0.24s ease;
+  will-change: opacity;
+  transition: opacity 0.22s ease;
 }
 
 .modal-backdrop.is-open {
@@ -276,10 +276,12 @@ textarea {
   box-shadow: var(--shadow-md);
   overflow: hidden;
   opacity: 0;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
   transform: translate3d(0, 12px, 0) scale(0.98);
   transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.22s ease;
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
 }
 
 .modal-backdrop.is-open .modal-dialog {
@@ -682,10 +684,10 @@ textarea {
   background-color: var(--switch-track);
   cursor: pointer;
   flex-shrink: 0;
+  will-change: transform;
   transition:
-    background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.2s ease;
+    background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .theme-switch:active {
@@ -705,9 +707,11 @@ textarea {
   border-radius: 50%;
   background-color: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
   transition:
-    transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1),
-    width 0.16s ease,
+    transform 0.26s cubic-bezier(0.34, 1.45, 0.64, 1),
+    width 0.14s ease,
     background-color 0.2s ease;
 }
 
@@ -716,11 +720,11 @@ textarea {
 }
 
 .theme-switch[aria-checked="true"] .theme-switch-thumb {
-  transform: translateX(20px);
+  transform: translate3d(20px, 0, 0);
 }
 
 .theme-switch[aria-checked="true"]:active .theme-switch-thumb {
-  transform: translateX(17px);
+  transform: translate3d(17px, 0, 0);
 }
 
 .header-actions {
@@ -884,13 +888,12 @@ textarea {
   background: conic-gradient(
     from var(--aura-angle),
     var(--brand-teal) 0deg,
-    transparent 65deg,
-    var(--accent-fill) 120deg,
-    transparent 185deg,
-    var(--brand-coral) 240deg,
-    transparent 305deg,
+    transparent 95deg,
+    var(--brand-coral) 180deg,
+    transparent 275deg,
     var(--brand-teal) 360deg
   );
+  will-change: transform, opacity;
   animation: aura-rotate 4.5s linear infinite;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
@@ -2509,10 +2512,11 @@ button.person-balance:active {
   background-color: var(--text-primary);
   pointer-events: none;
   z-index: 0;
+  will-change: transform, width;
   transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.28s ease;
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.24s ease;
 }
 
 .segmented-btn {
@@ -2567,14 +2571,16 @@ button.person-balance:active {
 .friends-view.is-entering-right,
 .history-view.is-entering-right,
 .profile-view.is-entering-right {
-  animation: pageEnterFromRight 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  animation: pageEnterFromRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .home-view.is-entering-left,
 .friends-view.is-entering-left,
 .history-view.is-entering-left,
 .profile-view.is-entering-left {
-  animation: pageEnterFromLeft 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  animation: pageEnterFromLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .nav-link--profile {
@@ -3223,12 +3229,13 @@ button.person-balance:active {
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
     pointer-events: none;
     z-index: 0;
+    will-change: transform, width, opacity;
     transition:
-      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-      width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.22s ease,
-      background-color 0.28s ease,
-      border-color 0.28s ease;
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.2s ease,
+      background-color 0.24s ease,
+      border-color 0.24s ease;
   }
 
   .mobile-nav-item {
@@ -3273,21 +3280,22 @@ button.person-balance:active {
     opacity: 0;
     overflow: hidden;
     white-space: nowrap;
-    transform: translateX(-4px);
+    will-change: transform, opacity;
+    transform: translate3d(-4px, 0, 0);
     transition:
-      max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.2s ease,
-      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      max-width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.18s ease,
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .mobile-nav-item.is-active .mobile-nav-label {
     max-width: 96px;
     opacity: 1;
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
     transition:
-      max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.24s ease 0.08s,
-      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      max-width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.22s ease 0.06s,
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .mobile-nav-icon-wrap {
@@ -3355,8 +3363,10 @@ button.person-balance:active {
     border-bottom: none;
     padding-bottom: env(safe-area-inset-bottom, 10px);
     opacity: 1;
+    will-change: transform;
+    backface-visibility: hidden;
     transform: translate3d(0, 100%, 0);
-    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .modal-backdrop.is-open .modal-dialog--sheet,
@@ -3563,7 +3573,8 @@ button.person-balance:active {
   .icon-favorite.is-favorite svg,
   .profile-pw-panel:not([hidden]),
   .fs-link-form:not([hidden]),
-  .tx-custom-panel:not([hidden]) {
+  .tx-custom-panel:not([hidden]),
+  .btn-add-people-aura {
     animation: none !important;
   }
 
