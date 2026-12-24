@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.29" />
+  <link rel="stylesheet" href="styles.css?v=1.32" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -168,7 +168,6 @@
 
       <div class="home-view" id="home-view">
         <div class="main-empty" id="empty-state">
-        <p class="empty-state-text">Track who owes you and whom you owe in one place.</p>
         <button type="button" class="btn-add-people" id="add-people-empty-btn">
           <span class="btn-add-people-aura" aria-hidden="true"></span>
           <span class="btn-add-people-glass" aria-hidden="true"></span>
@@ -215,7 +214,7 @@
         </div>
 
         <div class="people-grid" id="people-grid"></div>
-        <p class="search-empty" id="search-empty" hidden>No matching person found.</p>
+        <p class="search-empty" id="search-empty" hidden>No results.</p>
         </div>
       </div>
 
@@ -239,9 +238,7 @@
         </div>
 
         <div class="friends-list" id="friends-list"></div>
-        <p class="search-empty" id="friends-empty" hidden>
-          No friends added yet. Add a friend by username, mobile number, or name.
-        </p>
+        <p class="search-empty" id="friends-empty" hidden>No friends yet.</p>
       </div>
 
       <div class="history-view" id="history-view" hidden>
@@ -256,7 +253,7 @@
         </div>
 
         <div class="history-list" id="history-list"></div>
-        <p class="search-empty" id="history-empty" hidden>No transaction history yet.</p>
+        <p class="search-empty" id="history-empty" hidden>No history yet.</p>
       </div>
 
       <div class="profile-view" id="profile-view" hidden>
@@ -341,7 +338,7 @@
                     />
                     <label class="outlined-label" for="profile-username-input">Username</label>
                   </div>
-                  <p class="field-hint" id="profile-username-hint">
+                  <p class="field-hint" id="profile-username-hint" hidden>
                     3–24 characters: lowercase letters, numbers, _ or .
                   </p>
                 </div>
@@ -359,7 +356,7 @@
                     />
                     <label class="outlined-label" for="profile-phone-input">Mobile Number</label>
                   </div>
-                  <p class="field-hint" id="profile-phone-hint">
+                  <p class="field-hint" id="profile-phone-hint" hidden>
                     10-digit Indian mobile or +country code
                   </p>
                 </div>
@@ -439,7 +436,6 @@
               <div class="settings-page-row">
                 <div class="settings-item-info">
                   <span class="settings-item-label">Password</span>
-                  <span class="settings-item-desc">Requires one-time current password verification</span>
                 </div>
                 <button type="button" class="btn-secondary btn-compact" id="profile-pw-toggle-btn">
                   Change
@@ -1066,7 +1062,6 @@
       <div class="modal-header">
         <div class="modal-header-text">
           <h2 class="modal-title" id="add-person-title">Add People</h2>
-          <p class="modal-subtitle">Select a friend to track on Home</p>
         </div>
         <button
           type="button"
@@ -1088,9 +1083,7 @@
       <div class="modal-body picker-modal-body">
         <div class="picker-friends-list" id="picker-friends-list"></div>
         <div class="picker-empty" id="picker-empty" hidden>
-          <p class="picker-empty-text" id="picker-empty-text">
-            You haven't added any friends yet.
-          </p>
+          <p class="picker-empty-text" id="picker-empty-text">No friends yet.</p>
         </div>
       </div>
 
@@ -1115,9 +1108,6 @@
       <div class="modal-header">
         <div class="modal-header-text">
           <h2 class="modal-title" id="add-friend-title">Add Friend</h2>
-          <p class="modal-subtitle" id="add-friend-subtitle">
-            Link via username or mobile, or add locally
-          </p>
         </div>
         <button
           type="button"
@@ -1140,11 +1130,6 @@
         <div class="modal-body">
           <div class="avatar-picker">
             <div class="person-avatar person-avatar--lg" id="add-person-avatar-preview"></div>
-            <div class="avatar-picker-actions">
-              <span class="avatar-picker-hint" id="person-avatar-hint">
-                Local contacts show initials; linked accounts show their profile photo.
-              </span>
-            </div>
           </div>
 
           <div class="field-group" id="friend-lookup-group">
@@ -1223,9 +1208,6 @@
         <div class="modal-body">
           <div class="avatar-picker">
             <div class="person-avatar person-avatar--lg" id="fs-avatar-preview"></div>
-            <div class="avatar-picker-actions">
-              <span class="avatar-picker-hint" id="fs-avatar-hint">Local contact</span>
-            </div>
             <button
               type="button"
               class="icon-favorite fs-favorite-btn"
@@ -1265,7 +1247,6 @@
             <div class="settings-item">
               <div class="settings-item-info">
                 <span class="settings-item-label" id="fs-on-home-label">Show on Home</span>
-                <span class="settings-item-desc">Include in active Home ledger</span>
               </div>
               <button
                 type="button"
@@ -1285,7 +1266,6 @@
               <span class="settings-item-label">Account Link</span>
               <span class="friend-status-pill" id="fs-link-badge">Local only</span>
             </div>
-            <p class="fs-link-desc" id="fs-link-desc"></p>
             <div class="fs-link-form" id="fs-link-form" hidden>
               <div class="outlined-field">
                 <input
@@ -1331,9 +1311,6 @@
       <div class="modal-header">
         <div class="modal-header-text">
           <h2 class="modal-title" id="auth-modal-title">Log in to Settlr</h2>
-          <p class="modal-subtitle" id="auth-modal-subtitle">
-            Sync ledgers &amp; link directly with friends
-          </p>
         </div>
         <button
           type="button"
@@ -1420,7 +1397,7 @@
 
         <form class="modal-form" id="signup-form" novalidate hidden>
           <div class="modal-body" id="signup-step-1">
-            <p class="signup-step-label">Step 1 of 2 · Personal details</p>
+            <p class="signup-step-label">Step 1 of 2</p>
             <div class="field-group">
               <div class="outlined-field">
                 <input
@@ -1486,7 +1463,7 @@
 
           <div class="modal-body" id="signup-step-2" hidden>
             <div class="signup-step2-top">
-              <p class="signup-step-label">Step 2 of 2 · Create your unique username</p>
+              <p class="signup-step-label">Step 2 of 2</p>
               <button type="button" class="btn-link-accent" id="signup-back-btn">← Back</button>
             </div>
             <p class="signup-summary-chip" id="signup-summary-chip"></p>
@@ -1502,7 +1479,7 @@
                 />
                 <label class="outlined-label" for="signup-username">Username</label>
               </div>
-              <p class="field-hint" id="signup-username-hint">
+              <p class="field-hint" id="signup-username-hint" hidden>
                 3–24 characters: lowercase letters, numbers, _ or .
               </p>
               <p class="field-error" id="signup-step2-error" hidden></p>
@@ -1587,7 +1564,7 @@
                 </div>
                 <p class="field-error" id="tx-custom-amount-error" hidden></p>
                 <div class="tx-custom-actions">
-                  <span class="field-hint">Tap a chip above to remove it</span>
+                  <span class="field-hint" id="tx-custom-amount-hint" hidden>Tap a chip above to remove it</span>
                   <button type="button" class="btn-link-muted" id="tx-custom-amounts-reset">
                     Reset defaults
                   </button>
@@ -1628,7 +1605,7 @@
                 </div>
                 <p class="field-error" id="tx-custom-note-error" hidden></p>
                 <div class="tx-custom-actions">
-                  <span class="field-hint">Tap a chip above to remove it</span>
+                  <span class="field-hint" id="tx-custom-note-hint" hidden>Tap a chip above to remove it</span>
                   <button type="button" class="btn-link-muted" id="tx-custom-notes-reset">
                     Reset defaults
                   </button>
@@ -1735,9 +1712,6 @@
         </button>
       </div>
       <div class="modal-body">
-        <p class="confirm-message" id="import-local-desc">
-          Move friends and history saved on this device into your cloud account. Matching names merge automatically without duplicates.
-        </p>
         <div class="import-preview-list" id="import-local-preview"></div>
         <p class="field-error" id="import-local-error" hidden></p>
       </div>
@@ -1849,6 +1823,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=1.29"></script>
+  <script type="module" src="app.js?v=1.32"></script>
 </body>
 </html>

@@ -322,6 +322,10 @@ textarea {
   color: var(--text-muted);
 }
 
+.modal-subtitle[hidden] {
+  display: none;
+}
+
 .icon-close {
   width: 32px;
   height: 32px;
@@ -550,15 +554,42 @@ textarea {
 }
 
 .field-error {
+  display: block;
+  overflow: hidden;
+  max-height: 64px;
   margin: 6px 0 0;
   padding-left: 14px;
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--brand-coral);
+  opacity: 1;
+  transform: translateY(0);
+  clip-path: inset(0 0 0 0);
+  transition:
+    max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    clip-path 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
 }
 
 .field-error[hidden] {
-  display: none;
+  display: block;
+  max-height: 0;
+  margin-top: 0;
+  opacity: 0;
+  transform: translateY(-100%);
+  clip-path: inset(0 0 100% 0);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    max-height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    clip-path 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.22s;
 }
 
 .confirm-message {
@@ -1138,6 +1169,10 @@ textarea {
   margin-bottom: 18px;
 }
 
+.avatar-picker:has(> .person-avatar--lg:only-child) {
+  justify-content: center;
+}
+
 .avatar-picker-actions {
   display: flex;
   align-items: center;
@@ -1149,11 +1184,6 @@ textarea {
 
 .fs-favorite-btn {
   margin-left: auto;
-}
-
-.avatar-picker-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
 }
 
 .person-suggestions {
@@ -1844,8 +1874,7 @@ button.person-balance:active {
 #signup-step-1[hidden],
 #signup-step-2[hidden],
 .picker-empty[hidden],
-.fs-link-form[hidden],
-.field-hint[hidden] {
+.fs-link-form[hidden] {
   display: none;
 }
 
@@ -2119,6 +2148,50 @@ button.person-balance:active {
   color: var(--text-muted);
 }
 
+.field-group > .field-hint,
+.tx-custom-actions > .field-hint,
+#profile-details-status,
+#profile-email-status,
+#profile-pw-status,
+#admin-controls-status {
+  display: block;
+  overflow: hidden;
+  max-height: 64px;
+  opacity: 1;
+  transform: translateY(0);
+  clip-path: inset(0 0 0 0);
+  transition:
+    max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    clip-path 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+.field-group > .field-hint[hidden],
+.tx-custom-actions > .field-hint[hidden],
+#profile-details-status[hidden],
+#profile-email-status[hidden],
+#profile-pw-status[hidden],
+#admin-controls-status[hidden] {
+  display: block;
+  max-height: 0;
+  margin-top: 0;
+  opacity: 0;
+  transform: translateY(-100%);
+  clip-path: inset(0 0 100% 0);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    max-height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    clip-path 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.22s;
+}
+
 .field-hint--ok {
   color: var(--accent);
 }
@@ -2239,7 +2312,7 @@ button.person-balance:active {
 }
 
 .tx-custom-panel:not([hidden]) {
-  animation: panelFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: panelFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tx-custom-form {
@@ -2288,9 +2361,12 @@ button.person-balance:active {
 
 .tx-custom-actions .field-hint {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .tx-custom-actions .btn-link-muted {
+  margin-left: auto;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -2365,12 +2441,6 @@ button.person-balance:active {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.fs-link-desc {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--text-muted);
 }
 
 .fs-link-form {
@@ -3492,7 +3562,25 @@ button.person-balance:active {
 
   .icon-favorite.is-favorite svg,
   .profile-pw-panel:not([hidden]),
-  .fs-link-form:not([hidden]) {
+  .fs-link-form:not([hidden]),
+  .tx-custom-panel:not([hidden]) {
     animation: none !important;
+  }
+
+  .field-error,
+  .field-error[hidden],
+  .field-group > .field-hint,
+  .field-group > .field-hint[hidden],
+  .tx-custom-actions > .field-hint,
+  .tx-custom-actions > .field-hint[hidden],
+  #profile-details-status,
+  #profile-details-status[hidden],
+  #profile-email-status,
+  #profile-email-status[hidden],
+  #profile-pw-status,
+  #profile-pw-status[hidden],
+  #admin-controls-status,
+  #admin-controls-status[hidden] {
+    transition: none !important;
   }
 }

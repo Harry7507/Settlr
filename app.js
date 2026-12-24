@@ -190,10 +190,8 @@ const addFriendBackdrop = document.querySelector("#add-friend-backdrop");
 const addFriendClose = document.querySelector("#add-friend-close");
 const addFriendCancel = document.querySelector("#add-friend-cancel");
 const addFriendForm = document.querySelector("#add-friend-form");
-const addFriendSubtitle = document.querySelector("#add-friend-subtitle");
 const addFriendSubmitBtn = document.querySelector("#add-friend-submit");
 const addPersonAvatarPreview = document.querySelector("#add-person-avatar-preview");
-const personAvatarHint = document.querySelector("#person-avatar-hint");
 const friendLookupGroup = document.querySelector("#friend-lookup-group");
 const friendLookupInput = document.querySelector("#friend-lookup-input");
 const friendLookupStatus = document.querySelector("#friend-lookup-status");
@@ -206,14 +204,12 @@ const friendSettingsClose = document.querySelector("#friend-settings-close");
 const friendSettingsForm = document.querySelector("#friend-settings-form");
 const friendSettingsSubtitle = document.querySelector("#friend-settings-subtitle");
 const fsAvatarPreview = document.querySelector("#fs-avatar-preview");
-const fsAvatarHint = document.querySelector("#fs-avatar-hint");
 const fsNameInput = document.querySelector("#fs-name-input");
 const fsNameError = document.querySelector("#fs-name-error");
 const fsOnHomeToggle = document.querySelector("#fs-on-home-toggle");
 const fsFavoriteToggle = document.querySelector("#fs-favorite-toggle");
 const fsLinkBox = document.querySelector("#fs-link-box");
 const fsLinkBadge = document.querySelector("#fs-link-badge");
-const fsLinkDesc = document.querySelector("#fs-link-desc");
 const fsLinkForm = document.querySelector("#fs-link-form");
 const fsLinkIdentifier = document.querySelector("#fs-link-identifier");
 const fsSendLinkBtn = document.querySelector("#fs-send-link-btn");
@@ -225,7 +221,6 @@ const fsRemoveBtn = document.querySelector("#fs-remove-btn");
 const authBackdrop = document.querySelector("#auth-backdrop");
 const authClose = document.querySelector("#auth-close");
 const authModalTitle = document.querySelector("#auth-modal-title");
-const authModalSubtitle = document.querySelector("#auth-modal-subtitle");
 const authGuestView = document.querySelector("#auth-guest-view");
 const authTabLogin = document.querySelector("#auth-tab-login");
 const authTabSignup = document.querySelector("#auth-tab-signup");
@@ -322,12 +317,14 @@ const txCustomAmountsPanel = document.querySelector("#tx-custom-amounts-panel");
 const txCustomAmountInput = document.querySelector("#tx-custom-amount-input");
 const txCustomAmountAddBtn = document.querySelector("#tx-custom-amount-add");
 const txCustomAmountError = document.querySelector("#tx-custom-amount-error");
+const txCustomAmountHint = document.querySelector("#tx-custom-amount-hint");
 const txCustomAmountsResetBtn = document.querySelector("#tx-custom-amounts-reset");
 const txNoteChips = document.querySelector("#tx-note-chips");
 const txCustomNotesPanel = document.querySelector("#tx-custom-notes-panel");
 const txCustomNoteInput = document.querySelector("#tx-custom-note-input");
 const txCustomNoteAddBtn = document.querySelector("#tx-custom-note-add");
 const txCustomNoteError = document.querySelector("#tx-custom-note-error");
+const txCustomNoteHint = document.querySelector("#tx-custom-note-hint");
 const txCustomNotesResetBtn = document.querySelector("#tx-custom-notes-reset");
 const txSubmitBtn = document.querySelector("#tx-submit-btn");
 
@@ -1329,9 +1326,11 @@ function populateProfileView() {
   }
   if (profileUsernameInput && document.activeElement !== profileUsernameInput) {
     profileUsernameInput.value = effective.username || "";
+    if (profileUsernameHint) profileUsernameHint.hidden = true;
   }
   if (profilePhoneInput && document.activeElement !== profilePhoneInput) {
     profilePhoneInput.value = effective.phone || "";
+    if (profilePhoneHint) profilePhoneHint.hidden = true;
   }
 
   if (isAdmin && activeView === "profile") {
@@ -1402,11 +1401,6 @@ function setAuthMode(mode) {
 
   if (authModalTitle) {
     authModalTitle.textContent = isSignup ? "Create Settlr Account" : "Log in to Settlr";
-  }
-  if (authModalSubtitle) {
-    authModalSubtitle.textContent = isSignup
-      ? "Set up your profile and unique username"
-      : "Use your username, mobile number, or email";
   }
 }
 
@@ -1539,6 +1533,7 @@ signupNextBtn?.addEventListener("click", async () => {
       signupSummaryChip.textContent = `${name} · ${phoneCheck.phone}`;
     }
     if (signupUsername) signupUsername.value = "";
+    if (signupUsernameHint) signupUsernameHint.hidden = true;
     if (signupStep2Error) signupStep2Error.hidden = true;
     setSignupStep(2);
   } catch (err) {
@@ -1682,38 +1677,107 @@ profileAvatarRemove?.addEventListener("click", async () => {
   updateAuthUI();
 });
 
+let signupUsernameCheckTimer = null;
+function syncSignupUsernameHint() {
+  if (signupStep2Error) signupStep2Error.hidden = true;
+  if (!signupUsernameHint || !signupUsername) return;
+
+  const normalized = normalizeUsername(signupUsername.value);
+  if (signupUsernameCheckTimer) clearTimeout(signupUsernameCheckTimer);
+
+  if (document.activeElement !== signupUsername) {
+    signupUsernameHint.hidden = true;
+    return;
+  }
+
+  if (!normalized) {
+    signupUsernameHint.className = "field-hint";
+    signupUsernameHint.textContent = "3–24 characters: lowercase letters, numbers, _ or .";
+    signupUsernameHint.hidden = false;
+    return;
+  }
+  if (!isValidUsername(normalized)) {
+    signupUsernameHint.className = "field-hint";
+    signupUsernameHint.textContent = "Use 3–24 lowercase letters, numbers, _ or .";
+    signupUsernameHint.hidden = false;
+    return;
+  }
+
+  signupUsernameHint.className = "field-hint";
+  signupUsernameHint.textContent = "Checking availability...";
+  signupUsernameHint.hidden = false;
+  signupUsernameCheckTimer = setTimeout(async () => {
+    try {
+      const check = await checkUsernameAvailable(normalized);
+      if (
+        !check.valid ||
+        document.activeElement !== signupUsername ||
+        normalizeUsername(signupUsername.value) !== check.username
+      ) {
+        return;
+      }
+      signupUsernameHint.className = check.available ? "field-hint field-hint--ok" : "field-hint";
+      signupUsernameHint.textContent = check.available
+        ? `@${check.username} is available`
+        : `@${check.username} is already taken`;
+      signupUsernameHint.hidden = false;
+    } catch {
+      // ignore
+    }
+  }, 280);
+}
+
+signupUsername?.addEventListener("focus", syncSignupUsernameHint);
+signupUsername?.addEventListener("input", syncSignupUsernameHint);
+signupUsername?.addEventListener("blur", () => {
+  if (signupUsernameCheckTimer) clearTimeout(signupUsernameCheckTimer);
+  if (signupUsernameHint) signupUsernameHint.hidden = true;
+});
+
 let profileUsernameCheckTimer = null;
-profileUsernameInput?.addEventListener("input", () => {
+function syncProfileUsernameHint() {
   if (profileDetailsError) profileDetailsError.hidden = true;
   if (profileDetailsStatus) profileDetailsStatus.hidden = true;
-  if (!profileUsernameHint) return;
+  if (!profileUsernameHint || !profileUsernameInput) return;
 
   const normalized = normalizeUsername(profileUsernameInput.value);
   if (profileUsernameCheckTimer) clearTimeout(profileUsernameCheckTimer);
 
+  if (document.activeElement !== profileUsernameInput) {
+    profileUsernameHint.hidden = true;
+    return;
+  }
+
   if (!normalized) {
     profileUsernameHint.className = "field-hint";
     profileUsernameHint.textContent = "3–24 characters: lowercase letters, numbers, _ or .";
+    profileUsernameHint.hidden = false;
     return;
   }
   if (!isValidUsername(normalized)) {
     profileUsernameHint.className = "field-hint";
     profileUsernameHint.textContent = "Use 3–24 lowercase letters, numbers, _ or .";
+    profileUsernameHint.hidden = false;
     return;
   }
   if (currentUserProfile && normalized === currentUserProfile.username) {
-    profileUsernameHint.className = "field-hint field-hint--ok";
-    profileUsernameHint.textContent = `@${normalized} is your current username`;
+    profileUsernameHint.className = "field-hint";
+    profileUsernameHint.textContent = "3–24 characters: lowercase letters, numbers, _ or .";
+    profileUsernameHint.hidden = false;
     return;
   }
 
+  profileUsernameHint.className = "field-hint";
+  profileUsernameHint.textContent = "Checking availability...";
+  profileUsernameHint.hidden = false;
   profileUsernameCheckTimer = setTimeout(async () => {
     try {
       const check = await checkUsernameAvailable(normalized);
-      if (!check.valid) return;
+      if (!check.valid || document.activeElement !== profileUsernameInput) return;
       if (!currentUserProfile || check.username === currentUserProfile.username) {
-        profileUsernameHint.className = "field-hint field-hint--ok";
-        profileUsernameHint.textContent = `@${check.username} is your current username`;
+        profileUsernameHint.className = "field-hint";
+        profileUsernameHint.textContent = "3–24 characters: lowercase letters, numbers, _ or .";
+        profileUsernameHint.hidden = false;
         return;
       }
       if (normalizeUsername(profileUsernameInput.value) !== check.username) return;
@@ -1721,24 +1785,38 @@ profileUsernameInput?.addEventListener("input", () => {
       profileUsernameHint.textContent = check.available
         ? `@${check.username} is available`
         : `@${check.username} is already taken`;
+      profileUsernameHint.hidden = false;
     } catch {
       // ignore
     }
   }, 280);
+}
+
+profileUsernameInput?.addEventListener("focus", syncProfileUsernameHint);
+profileUsernameInput?.addEventListener("input", syncProfileUsernameHint);
+profileUsernameInput?.addEventListener("blur", () => {
+  if (profileUsernameCheckTimer) clearTimeout(profileUsernameCheckTimer);
+  if (profileUsernameHint) profileUsernameHint.hidden = true;
 });
 
 let profilePhoneCheckTimer = null;
-profilePhoneInput?.addEventListener("input", () => {
+function syncProfilePhoneHint() {
   if (profileDetailsError) profileDetailsError.hidden = true;
   if (profileDetailsStatus) profileDetailsStatus.hidden = true;
-  if (!profilePhoneHint) return;
+  if (!profilePhoneHint || !profilePhoneInput) return;
 
   const raw = profilePhoneInput.value.trim();
   if (profilePhoneCheckTimer) clearTimeout(profilePhoneCheckTimer);
 
+  if (document.activeElement !== profilePhoneInput) {
+    profilePhoneHint.hidden = true;
+    return;
+  }
+
   if (!raw) {
     profilePhoneHint.className = "field-hint";
     profilePhoneHint.textContent = "10-digit Indian mobile or +country code";
+    profilePhoneHint.hidden = false;
     return;
   }
 
@@ -1746,21 +1824,27 @@ profilePhoneInput?.addEventListener("input", () => {
   if (!isValidPhone(normalized)) {
     profilePhoneHint.className = "field-hint";
     profilePhoneHint.textContent = "Enter a valid mobile number (7–15 digits)";
+    profilePhoneHint.hidden = false;
     return;
   }
   if (currentUserProfile && normalized === currentUserProfile.phone) {
-    profilePhoneHint.className = "field-hint field-hint--ok";
-    profilePhoneHint.textContent = `${normalized} is your current mobile number`;
+    profilePhoneHint.className = "field-hint";
+    profilePhoneHint.textContent = "10-digit Indian mobile or +country code";
+    profilePhoneHint.hidden = false;
     return;
   }
 
+  profilePhoneHint.className = "field-hint";
+  profilePhoneHint.textContent = "Checking availability...";
+  profilePhoneHint.hidden = false;
   profilePhoneCheckTimer = setTimeout(async () => {
     try {
       const check = await checkPhoneAvailable(normalized);
-      if (!check.valid) return;
+      if (!check.valid || document.activeElement !== profilePhoneInput) return;
       if (!currentUserProfile || check.phone === currentUserProfile.phone) {
-        profilePhoneHint.className = "field-hint field-hint--ok";
-        profilePhoneHint.textContent = `${check.phone} is your current mobile number`;
+        profilePhoneHint.className = "field-hint";
+        profilePhoneHint.textContent = "10-digit Indian mobile or +country code";
+        profilePhoneHint.hidden = false;
         return;
       }
       if (normalizePhone(profilePhoneInput.value) !== check.phone) return;
@@ -1768,10 +1852,32 @@ profilePhoneInput?.addEventListener("input", () => {
       profilePhoneHint.textContent = check.available
         ? `${check.phone} is available`
         : `${check.phone} is already registered`;
+      profilePhoneHint.hidden = false;
     } catch {
       // ignore
     }
   }, 280);
+}
+
+profilePhoneInput?.addEventListener("focus", syncProfilePhoneHint);
+profilePhoneInput?.addEventListener("input", syncProfilePhoneHint);
+profilePhoneInput?.addEventListener("blur", () => {
+  if (profilePhoneCheckTimer) clearTimeout(profilePhoneCheckTimer);
+  if (profilePhoneHint) profilePhoneHint.hidden = true;
+});
+
+txCustomAmountInput?.addEventListener("focus", () => {
+  if (txCustomAmountHint) txCustomAmountHint.hidden = false;
+});
+txCustomAmountInput?.addEventListener("blur", () => {
+  if (txCustomAmountHint) txCustomAmountHint.hidden = true;
+});
+
+txCustomNoteInput?.addEventListener("focus", () => {
+  if (txCustomNoteHint) txCustomNoteHint.hidden = false;
+});
+txCustomNoteInput?.addEventListener("blur", () => {
+  if (txCustomNoteHint) txCustomNoteHint.hidden = true;
 });
 
 profileDetailsForm?.addEventListener("submit", async (event) => {
@@ -1822,14 +1928,8 @@ profileDetailsForm?.addEventListener("submit", async (event) => {
     currentUserProfile = updated;
     updateAuthUI();
     renderAdminOverview();
-    if (profileUsernameHint) {
-      profileUsernameHint.className = "field-hint field-hint--ok";
-      profileUsernameHint.textContent = `@${updated.username}`;
-    }
-    if (profilePhoneHint) {
-      profilePhoneHint.className = "field-hint field-hint--ok";
-      profilePhoneHint.textContent = updated.phone;
-    }
+    if (profileUsernameHint) profileUsernameHint.hidden = true;
+    if (profilePhoneHint) profilePhoneHint.hidden = true;
     if (profileDetailsStatus) {
       profileDetailsStatus.textContent = "Profile updated.";
       profileDetailsStatus.hidden = false;
@@ -2114,7 +2214,7 @@ function openImportLocalModal(trigger = null) {
   const entryWord = entriesCount === 1 ? "entry" : "entries";
 
   if (importLocalSubtitle) {
-    importLocalSubtitle.textContent = `Found ${friendsCount} ${friendWord} and ${entriesCount} ${entryWord} on this device`;
+    importLocalSubtitle.textContent = `${friendsCount} ${friendWord} · ${entriesCount} ${entryWord}`;
   }
   if (importLocalError) importLocalError.hidden = true;
   if (importLocalPreview) {
@@ -2551,7 +2651,7 @@ function renderFriendsPicker() {
   if (friends.length === 0) {
     pickerEmpty.hidden = false;
     if (pickerEmptyText) {
-      pickerEmptyText.textContent = "You haven't added any friends yet.";
+      pickerEmptyText.textContent = "No friends yet.";
     }
     return;
   }
@@ -2666,15 +2766,6 @@ function updateAddFriendAvatarUI() {
     avatar: pendingLookupUser?.avatar || null,
     avatarColorIndex: pendingLookupUser?.avatarColorIndex ?? pendingAvatarColorIndex,
   });
-  if (personAvatarHint) {
-    if (pendingLookupUser?.avatar) {
-      personAvatarHint.textContent = `Showing @${pendingLookupUser.username}'s profile photo.`;
-    } else if (pendingLookupUser) {
-      personAvatarHint.textContent = `@${pendingLookupUser.username} hasn't set a photo — using initials.`;
-    } else {
-      personAvatarHint.textContent = "Local contacts always show initials.";
-    }
-  }
 }
 
 function openAddFriendModal(trigger) {
@@ -2683,11 +2774,6 @@ function openAddFriendModal(trigger) {
   if (personNameError) personNameError.hidden = true;
   if (friendLookupStatus) friendLookupStatus.hidden = true;
   if (friendLookupGroup) friendLookupGroup.hidden = !isCloudMode();
-  if (addFriendSubtitle) {
-    addFriendSubtitle.textContent = isCloudMode()
-      ? "Link via username or mobile, or add locally"
-      : "Add a friend locally (log in to link across devices)";
-  }
   pendingLookupUser = null;
   pendingAvatarColorIndex = getNextAvatarColorIndex();
   updateAddFriendAvatarUI();
@@ -2727,7 +2813,7 @@ friendLookupInput?.addEventListener("input", () => {
         }
         pendingLookupUser = found;
         if (friendLookupStatus) {
-          friendLookupStatus.textContent = `Found ${found.name} (@${found.username}) — will add & send link request`;
+          friendLookupStatus.textContent = `${found.name} (@${found.username})`;
           friendLookupStatus.className = "field-hint field-hint--ok";
           friendLookupStatus.hidden = false;
         }
@@ -2739,8 +2825,7 @@ friendLookupInput?.addEventListener("input", () => {
         pendingLookupUser = null;
         updateAddFriendAvatarUI();
         if (friendLookupStatus) {
-          friendLookupStatus.textContent =
-            "No registered user found — will add locally on your screen.";
+          friendLookupStatus.textContent = "Not found — adding locally";
           friendLookupStatus.className = "field-hint";
           friendLookupStatus.hidden = false;
         }
@@ -3053,11 +3138,10 @@ function renderFriendsView() {
   });
 
   if (allFriends.length === 0) {
-    friendsEmpty.textContent =
-      "No friends added yet. Add a friend by username, mobile number, or name.";
+    friendsEmpty.textContent = "No friends yet.";
     friendsEmpty.hidden = false;
   } else if (ordered.length === 0) {
-    friendsEmpty.textContent = "No matching friends found.";
+    friendsEmpty.textContent = "No results.";
     friendsEmpty.hidden = false;
   } else {
     friendsEmpty.hidden = true;
@@ -3067,19 +3151,6 @@ function renderFriendsView() {
 function updateFsModalState(friend) {
   if (!friend) return;
   renderAvatarContent(fsAvatarPreview, { ...friend, name: fsNameInput?.value || friend.name });
-  if (fsAvatarHint) {
-    if (friend.linkedUid && friend.avatar) {
-      fsAvatarHint.textContent = friend.username
-        ? `Photo synced from @${friend.username}'s profile.`
-        : "Photo synced from linked profile.";
-    } else if (friend.linkedUid) {
-      fsAvatarHint.textContent = friend.username
-        ? `@${friend.username} hasn't set a photo — showing initials.`
-        : "Showing initials until this friend uploads a photo.";
-    } else {
-      fsAvatarHint.textContent = "Local contact";
-    }
-  }
 
   fsOnHomeToggle?.setAttribute("aria-checked", String(fsDraftOnHome));
   syncFsFavoriteButton();
@@ -3088,30 +3159,22 @@ function updateFsModalState(friend) {
     fsLinkBox.hidden = !isCloudMode();
   }
 
-  if (isCloudMode() && fsLinkBadge && fsLinkDesc && fsLinkForm && fsUnlinkBtn) {
+  if (isCloudMode() && fsLinkBadge && fsLinkForm && fsUnlinkBtn) {
     fsLinkBadge.classList.remove("friend-status-pill--linked", "friend-status-pill--pending");
     if (friend.linkStatus === "accepted") {
       fsLinkBadge.classList.add("friend-status-pill--linked");
       fsLinkBadge.textContent = "Linked";
-      fsLinkDesc.textContent = friend.username
-        ? `Linked with @${friend.username}. Ledger updates sync for both of you.`
-        : "Linked shared ledger active.";
       fsLinkForm.hidden = true;
       fsUnlinkBtn.hidden = false;
       fsUnlinkBtn.textContent = "Unlink account";
     } else if (friend.linkStatus === "pending") {
       fsLinkBadge.classList.add("friend-status-pill--pending");
       fsLinkBadge.textContent = "Pending";
-      fsLinkDesc.textContent = friend.username
-        ? `Link request sent to @${friend.username}. Entries stay on your screen until they accept.`
-        : "Link request pending. Entries stay local until accepted.";
       fsLinkForm.hidden = true;
       fsUnlinkBtn.hidden = false;
       fsUnlinkBtn.textContent = "Cancel request";
     } else {
       fsLinkBadge.textContent = "Local only";
-      fsLinkDesc.textContent =
-        "Not linked yet. Enter their Settlr username or mobile number to send a link request.";
       fsLinkForm.hidden = false;
       if (fsLinkIdentifier) {
         fsLinkIdentifier.value = friend.username || friend.phone || "";
@@ -3133,9 +3196,9 @@ function openFriendSettingsModal(friendId, trigger) {
   if (fsNameError) fsNameError.hidden = true;
   if (fsLinkError) fsLinkError.hidden = true;
   if (friendSettingsSubtitle) {
-    friendSettingsSubtitle.textContent = friend.username
-      ? `@${friend.username}`
-      : friend.phone || "Local friend";
+    const handle = friend.username ? `@${friend.username}` : friend.phone || "";
+    friendSettingsSubtitle.textContent = handle;
+    friendSettingsSubtitle.hidden = !handle;
   }
 
   updateFsModalState(friend);
@@ -3658,7 +3721,7 @@ function openTxModal(friendId, mode, trigger) {
       ? "Add money owed to me"
       : "Subtract money owed by me";
   }
-  if (txModalSubtitle) txModalSubtitle.textContent = `Person: ${friend.name}`;
+  if (txModalSubtitle) txModalSubtitle.textContent = friend.name;
   if (txSubmitBtn) {
     txSubmitBtn.textContent = isReceive ? "Add Amount" : "Subtract Amount";
     txSubmitBtn.classList.toggle("btn-primary--coral", !isReceive);
@@ -3667,7 +3730,9 @@ function openTxModal(friendId, mode, trigger) {
   if (txNoteInput) txNoteInput.value = "";
   if (txAmountError) txAmountError.hidden = true;
   if (txCustomAmountError) txCustomAmountError.hidden = true;
+  if (txCustomAmountHint) txCustomAmountHint.hidden = true;
   if (txCustomNoteError) txCustomNoteError.hidden = true;
+  if (txCustomNoteHint) txCustomNoteHint.hidden = true;
   if (txCustomAmountInput) txCustomAmountInput.value = "";
   if (txCustomNoteInput) txCustomNoteInput.value = "";
   txCustomizingAmounts = false;
@@ -3695,7 +3760,7 @@ function openEditHistoryModal(entry, trigger) {
   if (txModalTitle) {
     txModalTitle.textContent = isReceive ? "Edit added amount" : "Edit subtracted amount";
   }
-  if (txModalSubtitle) txModalSubtitle.textContent = `Person: ${entry.personName}`;
+  if (txModalSubtitle) txModalSubtitle.textContent = entry.personName;
   if (txSubmitBtn) {
     txSubmitBtn.textContent = "Save Changes";
     txSubmitBtn.classList.toggle("btn-primary--coral", !isReceive);
@@ -3704,7 +3769,9 @@ function openEditHistoryModal(entry, trigger) {
   if (txNoteInput) txNoteInput.value = entry.note || "";
   if (txAmountError) txAmountError.hidden = true;
   if (txCustomAmountError) txCustomAmountError.hidden = true;
+  if (txCustomAmountHint) txCustomAmountHint.hidden = true;
   if (txCustomNoteError) txCustomNoteError.hidden = true;
+  if (txCustomNoteHint) txCustomNoteHint.hidden = true;
   if (txCustomAmountInput) txCustomAmountInput.value = "";
   if (txCustomNoteInput) txCustomNoteInput.value = "";
   txCustomizingAmounts = false;
@@ -4493,7 +4560,7 @@ function renderPersonHistoryModal(friend) {
   });
 
   if (derived.entriesNewestFirst.length === 0) {
-    personHistoryEmpty.textContent = `No transactions with ${friend.name} yet.`;
+    personHistoryEmpty.textContent = "No entries yet.";
     personHistoryEmpty.hidden = false;
   } else {
     personHistoryEmpty.hidden = true;
@@ -4579,10 +4646,10 @@ function renderHistory() {
   filtered.forEach((entry) => historyList.appendChild(createHistoryRow(entry)));
 
   if (entries.length === 0) {
-    historyEmpty.textContent = "No transaction history yet.";
+    historyEmpty.textContent = "No history yet.";
     historyEmpty.hidden = false;
   } else if (filtered.length === 0) {
-    historyEmpty.textContent = "No matching history found.";
+    historyEmpty.textContent = "No results.";
     historyEmpty.hidden = false;
   } else {
     historyEmpty.hidden = true;
