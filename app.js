@@ -46,8 +46,11 @@ import {
   saveAppConfig,
   fetchAdminInsiderSnapshot,
   adminCleanupUserDocs,
+  adminDeleteUserFriend,
+  adminDeleteUserPrivateEntry,
+  adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.26";
+} from "./firebase-service.js?v=1.28";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -66,6 +69,8 @@ const brandLink = document.querySelector(".brand");
 const navHome = document.querySelector("#nav-home");
 const navFriends = document.querySelector("#nav-friends");
 const navFriendsBadge = document.querySelector("#nav-friends-badge");
+const navAdminItem = document.querySelector("#nav-admin-item");
+const navAdmin = document.querySelector("#nav-admin");
 const navHistory = document.querySelector("#nav-history");
 const navProfile = document.querySelector("#nav-profile");
 const navProfileLogo = document.querySelector("#nav-profile-logo");
@@ -75,6 +80,7 @@ const mobileNavPill = document.querySelector("#mobile-nav-pill");
 const mobileNavHome = document.querySelector("#mobile-nav-home");
 const mobileNavFriends = document.querySelector("#mobile-nav-friends");
 const mobileFriendsBadge = document.querySelector("#mobile-friends-badge");
+const mobileNavAdmin = document.querySelector("#mobile-nav-admin");
 const mobileNavHistory = document.querySelector("#mobile-nav-history");
 const mobileNavProfile = document.querySelector("#mobile-nav-profile");
 const mobileProfileLogo = document.querySelector("#mobile-profile-logo");
@@ -137,6 +143,8 @@ const accountPillLabel = document.querySelector("#account-pill-label");
 const accountAdminBadge = document.querySelector("#account-admin-badge");
 const appConfigBanner = document.querySelector("#app-config-banner");
 const appConfigBannerText = document.querySelector("#app-config-banner-text");
+const maintenanceGate = document.querySelector("#maintenance-gate");
+const maintenanceGateText = document.querySelector("#maintenance-gate-text");
 const authBanner = document.querySelector("#auth-banner");
 const authBannerBtn = document.querySelector("#auth-banner-btn");
 
@@ -254,19 +262,22 @@ const profileAvatarTrigger = document.querySelector("#profile-avatar-trigger");
 const profileAvatarRemove = document.querySelector("#profile-avatar-remove");
 const profileEmailVal = document.querySelector("#profile-email-val");
 
-// Admin & Insider Console Modal
-const adminBackdrop = document.querySelector("#admin-backdrop");
-const adminClose = document.querySelector("#admin-close");
-const adminDoneBtn = document.querySelector("#admin-done-btn");
+// Admin Control Center Page
+const adminView = document.querySelector("#admin-view");
+const adminTabsGroup = document.querySelector("#admin-tabs-group");
 const adminTabOverview = document.querySelector("#admin-tab-overview");
-const adminTabUsers = document.querySelector("#admin-tab-users");
 const adminTabControls = document.querySelector("#admin-tab-controls");
+const adminTabUsers = document.querySelector("#admin-tab-users");
+const adminTabStorage = document.querySelector("#admin-tab-storage");
 const adminPanelOverview = document.querySelector("#admin-panel-overview");
-const adminPanelUsers = document.querySelector("#admin-panel-users");
 const adminPanelControls = document.querySelector("#admin-panel-controls");
+const adminPanelUsers = document.querySelector("#admin-panel-users");
+const adminPanelStorage = document.querySelector("#admin-panel-storage");
 const adminStatUsers = document.querySelector("#admin-stat-users");
 const adminStatLinks = document.querySelector("#admin-stat-links");
 const adminStatTxs = document.querySelector("#admin-stat-txs");
+const adminStatPrivate = document.querySelector("#admin-stat-private");
+const adminStatFriends = document.querySelector("#admin-stat-friends");
 const adminStatDb = document.querySelector("#admin-stat-db");
 const adminRecordBadge = document.querySelector("#admin-record-badge");
 const adminInfoName = document.querySelector("#admin-info-name");
@@ -275,18 +286,30 @@ const adminInfoUid = document.querySelector("#admin-info-uid");
 const adminInfoPath = document.querySelector("#admin-info-path");
 const adminRefreshBtn = document.querySelector("#admin-refresh-btn");
 const adminExportBtn = document.querySelector("#admin-export-btn");
+const adminDataSearch = document.querySelector("#admin-data-search");
 const adminUsersCount = document.querySelector("#admin-users-count");
 const adminUsersList = document.querySelector("#admin-users-list");
 const adminLinksCount = document.querySelector("#admin-links-count");
 const adminLinksList = document.querySelector("#admin-links-list");
 const adminBannerToggle = document.querySelector("#admin-banner-toggle");
 const adminBannerInput = document.querySelector("#admin-banner-input");
+const adminMaintenanceToggle = document.querySelector("#admin-maintenance-toggle");
+const adminMaintenanceInput = document.querySelector("#admin-maintenance-input");
 const adminSignupsToggle = document.querySelector("#admin-signups-toggle");
 const adminLinkingToggle = document.querySelector("#admin-linking-toggle");
 const adminOverlayToggle = document.querySelector("#admin-overlay-toggle");
 const adminControlsStatus = document.querySelector("#admin-controls-status");
 const adminControlsSave = document.querySelector("#admin-controls-save");
 const adminFetchStatus = document.querySelector("#admin-fetch-status");
+const adminStorageQuota = document.querySelector("#admin-storage-quota");
+const adminStorageRefreshBtn = document.querySelector("#admin-storage-refresh");
+const adminClearLocalLedgerBtn = document.querySelector("#admin-clear-local-ledger");
+const adminClearAllLocalBtn = document.querySelector("#admin-clear-all-local");
+const adminLocalStorageList = document.querySelector("#admin-localstorage-list");
+const adminSwStatus = document.querySelector("#admin-sw-status");
+const adminClearCachesBtn = document.querySelector("#admin-clear-caches");
+const adminUnregisterSwBtn = document.querySelector("#admin-unregister-sw");
+const adminCacheList = document.querySelector("#admin-cache-list");
 
 // Transaction Modal
 const txBackdrop = document.querySelector("#tx-backdrop");
@@ -1044,12 +1067,6 @@ const rowActionModal = registerModal({
     rowActionEdit && !rowActionEdit.hidden ? rowActionEdit : rowActionDelete,
 });
 
-const adminModal = registerModal({
-  backdrop: adminBackdrop,
-  closeButtons: [adminClose, adminDoneBtn],
-  focusOnOpen: () => adminTabOverview,
-});
-
 function closeActiveSwipe() {
   activeSwipeState?.setOpen(false);
 }
@@ -1129,6 +1146,7 @@ function syncSegmentedPill(groupEl, animate = true) {
 function syncAllSegmentedPills(animate = false) {
   syncSegmentedPill(pageThemeModeGroup, animate);
   syncSegmentedPill(pageDensityGroup, animate);
+  syncSegmentedPill(adminTabsGroup, animate);
 }
 
 function applyAppearance({ animatePills = false } = {}) {
@@ -1218,6 +1236,7 @@ if (typeof ResizeObserver === "function") {
   const appearanceResizeObserver = new ResizeObserver(() => syncAllSegmentedPills(false));
   if (pageThemeModeGroup) appearanceResizeObserver.observe(pageThemeModeGroup);
   if (pageDensityGroup) appearanceResizeObserver.observe(pageDensityGroup);
+  if (adminTabsGroup) appearanceResizeObserver.observe(adminTabsGroup);
 }
 window.addEventListener("resize", () => syncAllSegmentedPills(false));
 
@@ -1346,6 +1365,16 @@ function updateAuthUI() {
     accountAdminBadge.hidden = !isAdmin;
     if (isAdmin) accountAdminBadge.textContent = effectiveProfile.badge || "Admin";
   }
+
+  if (navAdminItem) navAdminItem.hidden = !isAdmin;
+  if (mobileNavAdmin) mobileNavAdmin.hidden = !isAdmin;
+  mobileBottomNav?.classList.toggle("has-admin-nav", isAdmin);
+
+  if (!isAdmin && activeView === "admin") {
+    setActiveView("home");
+    return;
+  }
+  updateMobileNavPill(false);
 
   if (accountPillAvatar) {
     if (signedIn) {
@@ -2430,7 +2459,12 @@ function startCloudSubscriptions(profile) {
         adminRecord = record;
         updateAuthUI();
         renderCurrentView();
-        renderAdminOverview();
+        if (isAdminUser()) {
+          renderAdminOverview();
+          if (activeView === "admin" && !adminSnapshot) {
+            loadAdminSnapshot();
+          }
+        }
       },
       () => {
         adminRecord = null;
@@ -4589,12 +4623,17 @@ clearHistoryBtn?.addEventListener("click", (event) => {
 // View Switching & Search
 // ===============================================================
 
-const VIEW_ORDER = ["home", "friends", "history", "profile"];
+function getActiveViewOrder() {
+  return isAdminUser()
+    ? ["home", "friends", "admin", "history", "profile"]
+    : ["home", "friends", "history", "profile"];
+}
 
 function getViewContainers() {
   return {
     home: homeView,
     friends: friendsView,
+    admin: adminView,
     history: historyView,
     profile: profileView,
   };
@@ -4602,6 +4641,13 @@ function getViewContainers() {
 
 function updateMobileNavPill(animate = true) {
   if (!mobileBottomNav || !mobileNavPill || mobileBottomNav.clientWidth === 0) return;
+
+  const hasAdminNav = isAdminUser();
+  if (hasAdminNav && activeView === "admin") {
+    mobileNavPill.style.opacity = "0";
+    return;
+  }
+  mobileNavPill.style.opacity = "1";
 
   const cs = getComputedStyle(mobileBottomNav);
   const padLeft = parseFloat(cs.paddingLeft) || 0;
@@ -4611,15 +4657,40 @@ function updateMobileNavPill(animate = true) {
   const btnCs = sampleBtn ? getComputedStyle(sampleBtn) : null;
   const btnBase = btnCs ? (parseFloat(btnCs.paddingLeft) || 0) + (parseFloat(btnCs.paddingRight) || 0) : 0;
 
-  const activeIdx = Math.max(0, VIEW_ORDER.indexOf(activeView));
-  const trackWidth = mobileBottomNav.clientWidth - padLeft - padRight - gap * (VIEW_ORDER.length - 1);
-  const ACTIVE_WEIGHT = 2.45;
-  const TOTAL_WEIGHT = VIEW_ORDER.length - 1 + ACTIVE_WEIGHT;
-  const freeSpace = Math.max(0, trackWidth - btnBase * VIEW_ORDER.length);
-  const unit = freeSpace / TOTAL_WEIGHT;
-  const inactiveWidth = btnBase + unit;
-  const targetLeft = activeIdx * (inactiveWidth + gap);
-  const targetWidth = btnBase + ACTIVE_WEIGHT * unit;
+  const regularViews = ["home", "friends", "history", "profile"];
+  const regularIdx = Math.max(0, regularViews.indexOf(activeView));
+
+  let targetLeft = 0;
+  let targetWidth = 0;
+
+  if (hasAdminNav) {
+    const adminWidth = mobileNavAdmin?.offsetWidth || 54;
+    const adminMargins = 12;
+    const groupGap = 2;
+    const innerWidth = mobileBottomNav.clientWidth - padLeft - padRight;
+    const halfWidth = Math.max(0, (innerWidth - adminWidth - adminMargins) / 2);
+    const trackWidth = Math.max(0, halfWidth - groupGap);
+    const ACTIVE_WEIGHT = 2.15;
+    const TOTAL_WEIGHT = 1 + ACTIVE_WEIGHT;
+    const freeSpace = Math.max(0, trackWidth - btnBase * 2);
+    const unit = freeSpace / TOTAL_WEIGHT;
+    const inactiveWidth = btnBase + unit;
+    targetWidth = btnBase + ACTIVE_WEIGHT * unit;
+
+    const isRightHalf = regularIdx >= 2;
+    const halfOffset = isRightHalf ? halfWidth + adminWidth + adminMargins : 0;
+    const localIdx = isRightHalf ? regularIdx - 2 : regularIdx;
+    targetLeft = halfOffset + localIdx * (inactiveWidth + groupGap);
+  } else {
+    const trackWidth = mobileBottomNav.clientWidth - padLeft - padRight - gap * 3;
+    const ACTIVE_WEIGHT = 2.45;
+    const TOTAL_WEIGHT = 3 + ACTIVE_WEIGHT;
+    const freeSpace = Math.max(0, trackWidth - btnBase * 4);
+    const unit = freeSpace / TOTAL_WEIGHT;
+    const inactiveWidth = btnBase + unit;
+    targetWidth = btnBase + ACTIVE_WEIGHT * unit;
+    targetLeft = regularIdx * (inactiveWidth + gap);
+  }
 
   if (!animate) {
     mobileNavPill.style.transition = "none";
@@ -4634,8 +4705,9 @@ function updateMobileNavPill(animate = true) {
 
 function animateViewTransition(prevView, nextView) {
   if (prevView === nextView) return;
-  const prevIdx = VIEW_ORDER.indexOf(prevView);
-  const nextIdx = VIEW_ORDER.indexOf(nextView);
+  const order = getActiveViewOrder();
+  const prevIdx = order.indexOf(prevView);
+  const nextIdx = order.indexOf(nextView);
   const containers = getViewContainers();
   const targetEl = containers[nextView];
   if (!targetEl || prevIdx === -1 || nextIdx === -1) return;
@@ -4659,15 +4731,48 @@ if (mobileBottomNav && typeof ResizeObserver !== "undefined") {
 }
 
 function renderCurrentView() {
+  const isAdmin = isAdminUser();
+  const lockedByMaintenance = Boolean(appConfig.maintenanceMode) && !isAdmin;
+
+  if (maintenanceGate) {
+    maintenanceGate.hidden = !lockedByMaintenance;
+    if (lockedByMaintenance && maintenanceGateText) {
+      maintenanceGateText.textContent =
+        appConfig.maintenanceMessage ||
+        "We'll be back shortly. Only the site administrator has access right now.";
+    }
+  }
+
+  if (lockedByMaintenance) {
+    if (homeView) homeView.hidden = true;
+    if (friendsView) friendsView.hidden = true;
+    if (adminView) adminView.hidden = true;
+    if (historyView) historyView.hidden = true;
+    if (profileView) profileView.hidden = true;
+    if (mobileSearchBar) mobileSearchBar.hidden = true;
+    if (authBanner) authBanner.hidden = true;
+    return;
+  }
+
   const isProfile = activeView === "profile";
+  const isAdminPage = activeView === "admin" && isAdmin;
   if (homeView) homeView.hidden = activeView !== "home";
   if (friendsView) friendsView.hidden = activeView !== "friends";
+  if (adminView) adminView.hidden = !isAdminPage;
   if (historyView) historyView.hidden = activeView !== "history";
   if (profileView) profileView.hidden = !isProfile;
-  if (mobileSearchBar) mobileSearchBar.hidden = isProfile;
-  if (authBanner) authBanner.hidden = isCloudMode() || isProfile;
+  if (mobileSearchBar) mobileSearchBar.hidden = isProfile || isAdminPage;
+  if (authBanner) authBanner.hidden = isCloudMode() || isProfile || isAdminPage;
 
-  if (activeView === "friends") {
+  if (isAdminPage) {
+    if (emptyState) emptyState.hidden = true;
+    if (peopleWorkspace) peopleWorkspace.hidden = true;
+    renderAdminOverview();
+    syncAdminControlsForm();
+    renderAdminStorage();
+    syncSegmentedPill(adminTabsGroup, false);
+    if (!adminSnapshot) loadAdminSnapshot();
+  } else if (activeView === "friends") {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
     renderFriendsView();
@@ -4686,6 +4791,9 @@ function renderCurrentView() {
 }
 
 function setActiveView(view) {
+  if (view === "admin" && !isAdminUser()) {
+    view = "home";
+  }
   const prevView = activeView;
   activeView = view;
   if (prevView !== view) {
@@ -4694,26 +4802,31 @@ function setActiveView(view) {
 
   const isHome = view === "home";
   const isFriends = view === "friends";
+  const isAdminPage = view === "admin";
   const isHistory = view === "history";
   const isProfile = view === "profile";
 
   navHome?.classList.toggle("is-active", isHome);
   navFriends?.classList.toggle("is-active", isFriends);
+  navAdmin?.classList.toggle("is-active", isAdminPage);
   navHistory?.classList.toggle("is-active", isHistory);
   navProfile?.classList.toggle("is-active", isProfile);
 
   mobileNavHome?.classList.toggle("is-active", isHome);
   mobileNavFriends?.classList.toggle("is-active", isFriends);
+  mobileNavAdmin?.classList.toggle("is-active", isAdminPage);
   mobileNavHistory?.classList.toggle("is-active", isHistory);
   mobileNavProfile?.classList.toggle("is-active", isProfile);
 
   [
     navHome,
     navFriends,
+    navAdmin,
     navHistory,
     navProfile,
     mobileNavHome,
     mobileNavFriends,
+    mobileNavAdmin,
     mobileNavHistory,
     mobileNavProfile,
   ].forEach((el) => el?.removeAttribute("aria-current"));
@@ -4723,6 +4836,9 @@ function setActiveView(view) {
   } else if (isFriends) {
     navFriends?.setAttribute("aria-current", "page");
     mobileNavFriends?.setAttribute("aria-current", "page");
+  } else if (isAdminPage) {
+    navAdmin?.setAttribute("aria-current", "page");
+    mobileNavAdmin?.setAttribute("aria-current", "page");
   } else if (isHistory) {
     navHistory?.setAttribute("aria-current", "page");
     mobileNavHistory?.setAttribute("aria-current", "page");
@@ -4744,6 +4860,10 @@ navFriends?.addEventListener("click", (e) => {
   e.preventDefault();
   setActiveView("friends");
 });
+navAdmin?.addEventListener("click", (e) => {
+  e.preventDefault();
+  setActiveView("admin");
+});
 navHistory?.addEventListener("click", (e) => {
   e.preventDefault();
   setActiveView("history");
@@ -4759,6 +4879,7 @@ brandLink?.addEventListener("click", (e) => {
 
 mobileNavHome?.addEventListener("click", () => setActiveView("home"));
 mobileNavFriends?.addEventListener("click", () => setActiveView("friends"));
+mobileNavAdmin?.addEventListener("click", () => setActiveView("admin"));
 mobileNavHistory?.addEventListener("click", () => setActiveView("history"));
 mobileNavProfile?.addEventListener("click", () => setActiveView("profile"));
 
@@ -4773,15 +4894,18 @@ personSearchInput?.addEventListener("input", (e) => syncSearchInputs(e.target.va
 mobileSearchInput?.addEventListener("input", (e) => syncSearchInputs(e.target.value, e.target));
 
 // ===============================================================
-// Admin & Insider Console
+// Admin Control Center (Harry Only)
 // ===============================================================
 
-function setAdminTab(tab) {
+const expandedAdminUserUids = new Set();
+
+function setAdminTab(tab, animate = true) {
   adminActiveTab = tab;
   const map = {
     overview: [adminTabOverview, adminPanelOverview],
-    users: [adminTabUsers, adminPanelUsers],
     controls: [adminTabControls, adminPanelControls],
+    users: [adminTabUsers, adminPanelUsers],
+    storage: [adminTabStorage, adminPanelStorage],
   };
 
   Object.entries(map).forEach(([key, [tabBtn, panel]]) => {
@@ -4791,9 +4915,9 @@ function setAdminTab(tab) {
     if (panel) panel.hidden = !active;
   });
 
-  if (tab === "controls") {
-    syncAdminControlsForm();
-  }
+  syncSegmentedPill(adminTabsGroup, animate);
+  if (tab === "controls") syncAdminControlsForm();
+  if (tab === "storage") renderAdminStorage();
 }
 
 function renderAdminOverview() {
@@ -4811,12 +4935,15 @@ function renderAdminOverview() {
     if (adminStatUsers) adminStatUsers.textContent = String(adminSnapshot.users.length);
     if (adminStatLinks) adminStatLinks.textContent = String(adminSnapshot.links.length);
     if (adminStatTxs) adminStatTxs.textContent = String(adminSnapshot.totalTransactions);
+    if (adminStatPrivate) adminStatPrivate.textContent = String(adminSnapshot.totalPrivateEntries ?? 0);
+    if (adminStatFriends) adminStatFriends.textContent = String(adminSnapshot.totalFriendDocs ?? 0);
   }
 }
 
 function syncAdminControlsForm() {
   const toggleStates = [
     [adminBannerToggle, Boolean(appConfig.bannerEnabled)],
+    [adminMaintenanceToggle, Boolean(appConfig.maintenanceMode)],
     [adminSignupsToggle, appConfig.allowNewSignups !== false],
     [adminLinkingToggle, appConfig.allowFriendLinking !== false],
     [adminOverlayToggle, Boolean(appConfig.insiderOverlay)],
@@ -4824,15 +4951,217 @@ function syncAdminControlsForm() {
   toggleStates.forEach(([btn, checked]) => {
     btn?.setAttribute("aria-checked", String(checked));
   });
-  if (adminBannerInput) {
-    adminBannerInput.value = appConfig.bannerText || "";
+  if (adminBannerInput) adminBannerInput.value = appConfig.bannerText || "";
+  if (adminMaintenanceInput) adminMaintenanceInput.value = appConfig.maintenanceMessage || "";
+}
+
+function formatByteSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function renderAdminStorage() {
+  if (!isAdminUser()) return;
+
+  let totalLocalBytes = 0;
+  const keys = Object.keys(localStorage).sort();
+  if (adminLocalStorageList) {
+    adminLocalStorageList.innerHTML = "";
+    if (keys.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "field-hint";
+      empty.textContent = "localStorage is currently empty.";
+      adminLocalStorageList.appendChild(empty);
+    } else {
+      keys.forEach((key) => {
+        const val = localStorage.getItem(key) || "";
+        const bytes = new Blob([val]).size;
+        totalLocalBytes += bytes;
+
+        const row = document.createElement("div");
+        row.className = "admin-list-row";
+        row.style.flexDirection = "column";
+        row.style.alignItems = "stretch";
+
+        const top = document.createElement("div");
+        top.style.display = "flex";
+        top.style.alignItems = "center";
+        top.style.justifyContent = "space-between";
+        top.style.gap = "10px";
+
+        const info = document.createElement("div");
+        info.className = "admin-list-info";
+        const title = document.createElement("p");
+        title.className = "admin-list-title";
+        title.textContent = key;
+        const sub = document.createElement("p");
+        sub.className = "admin-list-sub";
+        sub.textContent = formatByteSize(bytes);
+        info.append(title, sub);
+
+        const actions = document.createElement("div");
+        actions.className = "admin-list-actions";
+
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "btn-secondary btn-compact";
+        viewBtn.textContent = "Inspect";
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-coral-sm";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", (event) => {
+          openConfirmModal({
+            title: `Delete ${key}?`,
+            message: `Remove "${key}" (${formatByteSize(bytes)}) from browser localStorage?`,
+            confirmLabel: "Delete Key",
+            onConfirm: () => {
+              localStorage.removeItem(key);
+              if (key === STORAGE_KEY_PEOPLE) localPeople = [];
+              if (key === STORAGE_KEY_DIRECTORY) localDirectory = [];
+              if (key === STORAGE_KEY_HISTORY) localHistoryEntries = [];
+              if (key === STORAGE_KEY_QUICK_AMOUNTS) quickAmounts = [...DEFAULT_QUICK_AMOUNTS];
+              if (key === STORAGE_KEY_QUICK_NOTES) quickNotes = [...DEFAULT_QUICK_NOTES];
+              renderAdminStorage();
+              updateAuthUI();
+            },
+            trigger: event.currentTarget,
+          });
+        });
+
+        actions.append(viewBtn, delBtn);
+        top.append(info, actions);
+
+        const preview = document.createElement("pre");
+        preview.className = "admin-json-preview";
+        preview.hidden = true;
+        preview.textContent = val;
+
+        viewBtn.addEventListener("click", () => {
+          preview.hidden = !preview.hidden;
+          viewBtn.textContent = preview.hidden ? "Inspect" : "Hide";
+        });
+
+        row.append(top, preview);
+        adminLocalStorageList.appendChild(row);
+      });
+    }
+  }
+
+  if (adminStorageQuota) {
+    let quotaText = `localStorage: ${keys.length} keys (${formatByteSize(totalLocalBytes)})`;
+    if (navigator.storage?.estimate) {
+      try {
+        const est = await navigator.storage.estimate();
+        if (typeof est.usage === "number" && typeof est.quota === "number") {
+          quotaText += ` · Origin: ${formatByteSize(est.usage)} / ${formatByteSize(est.quota)}`;
+        }
+      } catch {
+        // ignore unsupported quota API
+      }
+    }
+    adminStorageQuota.textContent = quotaText;
+  }
+
+  if (adminSwStatus) {
+    if ("serviceWorker" in navigator) {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        adminSwStatus.textContent =
+          regs.length > 0 ? `${regs.length} active worker(s)` : "No active worker";
+      } catch {
+        adminSwStatus.textContent = "Unavailable";
+      }
+    } else {
+      adminSwStatus.textContent = "Not supported";
+    }
+  }
+
+  if (adminCacheList) {
+    adminCacheList.innerHTML = "";
+    if (!("caches" in window)) {
+      const msg = document.createElement("p");
+      msg.className = "field-hint";
+      msg.textContent = "Cache Storage API not available.";
+      adminCacheList.appendChild(msg);
+      return;
+    }
+
+    try {
+      const cacheNames = await caches.keys();
+      if (cacheNames.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "field-hint";
+        empty.textContent = "No Cache Storage buckets present.";
+        adminCacheList.appendChild(empty);
+      } else {
+        for (const name of cacheNames) {
+          const cache = await caches.open(name);
+          const reqs = await cache.keys();
+
+          const row = document.createElement("div");
+          row.className = "admin-list-row";
+          const info = document.createElement("div");
+          info.className = "admin-list-info";
+          const title = document.createElement("p");
+          title.className = "admin-list-title";
+          title.textContent = name;
+          const sub = document.createElement("p");
+          sub.className = "admin-list-sub";
+          sub.textContent = `${reqs.length} cached ${reqs.length === 1 ? "asset" : "assets"}`;
+          info.append(title, sub);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-coral-sm";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", async () => {
+            await caches.delete(name);
+            renderAdminStorage();
+          });
+
+          row.append(info, delBtn);
+          adminCacheList.appendChild(row);
+        }
+      }
+    } catch {
+      const errMsg = document.createElement("p");
+      errMsg.className = "field-hint";
+      errMsg.textContent = "Could not enumerate caches.";
+      adminCacheList.appendChild(errMsg);
+    }
   }
 }
 
 function renderAdminUsersAndLinks() {
   if (!adminUsersList || !adminLinksList) return;
-  const users = adminSnapshot?.users || [];
-  const links = adminSnapshot?.links || [];
+  const query = (adminDataSearch?.value || "").trim().toLowerCase();
+  const allUsers = adminSnapshot?.users || [];
+  const allLinks = adminSnapshot?.links || [];
+  const storageMap = adminSnapshot?.userStorage || {};
+
+  const users = query
+    ? allUsers.filter(
+        (u) =>
+          (u.name || "").toLowerCase().includes(query) ||
+          (u.username || "").toLowerCase().includes(query) ||
+          (u.email || "").toLowerCase().includes(query) ||
+          (u.phone || "").toLowerCase().includes(query) ||
+          (u.uid || "").toLowerCase().includes(query)
+      )
+    : allUsers;
+
+  const links = query
+    ? allLinks.filter((l) => {
+        const names = Object.values(l.profiles || {})
+          .map((p) => `${p.name || ""} ${p.username || ""}`)
+          .join(" ")
+          .toLowerCase();
+        return l.id.toLowerCase().includes(query) || names.includes(query);
+      })
+    : allLinks;
 
   if (adminUsersCount) adminUsersCount.textContent = String(users.length);
   if (adminLinksCount) adminLinksCount.textContent = String(links.length);
@@ -4841,12 +5170,22 @@ function renderAdminUsersAndLinks() {
   if (users.length === 0) {
     const empty = document.createElement("p");
     empty.className = "field-hint";
-    empty.textContent = "No registered users found.";
+    empty.textContent = "No registered users match.";
     adminUsersList.appendChild(empty);
   } else {
     users.forEach((userObj) => {
+      const userData = storageMap[userObj.uid] || { friends: [], privateEntries: [] };
       const row = document.createElement("div");
       row.className = "admin-list-row";
+      row.style.flexDirection = "column";
+      row.style.alignItems = "stretch";
+
+      const top = document.createElement("div");
+      top.style.display = "flex";
+      top.style.alignItems = "center";
+      top.style.justifyContent = "space-between";
+      top.style.flexWrap = "wrap";
+      top.style.gap = "10px";
 
       const info = document.createElement("div");
       info.className = "admin-list-info";
@@ -4858,12 +5197,24 @@ function renderAdminUsersAndLinks() {
 
       const sub = document.createElement("p");
       sub.className = "admin-list-sub";
-      sub.textContent = `${userObj.phone || "—"} · ${userObj.email || "—"} · uid:${userObj.uid}`;
+      sub.textContent = `${userObj.phone || "—"} · ${userObj.email || "—"} · ${userData.friends.length} friends · ${userData.privateEntries.length} private entries · uid:${userObj.uid}`;
 
       info.append(title, sub);
 
       const actions = document.createElement("div");
       actions.className = "admin-list-actions";
+
+      const inspectBtn = document.createElement("button");
+      inspectBtn.type = "button";
+      inspectBtn.className = "btn-secondary btn-compact";
+      const isExpanded = expandedAdminUserUids.has(userObj.uid);
+      inspectBtn.textContent = isExpanded ? "Hide Data" : "Inspect";
+      inspectBtn.addEventListener("click", () => {
+        if (expandedAdminUserUids.has(userObj.uid)) expandedAdminUserUids.delete(userObj.uid);
+        else expandedAdminUserUids.add(userObj.uid);
+        renderAdminUsersAndLinks();
+      });
+      actions.appendChild(inspectBtn);
 
       if (!isSelf) {
         const alreadyFriend = cloudFriends.some((f) => f.linkedUid === userObj.uid);
@@ -4923,7 +5274,55 @@ function renderAdminUsersAndLinks() {
         actions.appendChild(delBtn);
       }
 
-      row.append(info, actions);
+      top.append(info, actions);
+      row.appendChild(top);
+
+      if (isExpanded) {
+        const details = document.createElement("div");
+        details.className = "admin-user-details";
+        if (userData.friends.length === 0 && userData.privateEntries.length === 0) {
+          const none = document.createElement("span");
+          none.className = "field-hint";
+          none.textContent = "No friend or private entry docs stored for this account.";
+          details.appendChild(none);
+        } else {
+          userData.friends.forEach((fDoc) => {
+            const subRow = document.createElement("div");
+            subRow.className = "admin-sub-row";
+            const label = document.createElement("span");
+            label.textContent = `Friend: ${fDoc.name} (${fDoc.linkStatus})`;
+            const rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "btn-link-coral";
+            rmBtn.textContent = "Delete";
+            rmBtn.addEventListener("click", async () => {
+              await adminDeleteUserFriend(userObj.uid, fDoc.id);
+              await loadAdminSnapshot();
+            });
+            subRow.append(label, rmBtn);
+            details.appendChild(subRow);
+          });
+          userData.privateEntries.slice(0, 10).forEach((pDoc) => {
+            const subRow = document.createElement("div");
+            subRow.className = "admin-sub-row";
+            const label = document.createElement("span");
+            const amt = typeof pDoc.amount === "number" ? formatMoney(pDoc.type === "give" ? -pDoc.amount : pDoc.amount) : "Settled";
+            label.textContent = `Entry: ${amt}${pDoc.note ? ` · ${pDoc.note}` : ""}`;
+            const rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "btn-link-coral";
+            rmBtn.textContent = "Delete";
+            rmBtn.addEventListener("click", async () => {
+              await adminDeleteUserPrivateEntry(userObj.uid, pDoc.id);
+              await loadAdminSnapshot();
+            });
+            subRow.append(label, rmBtn);
+            details.appendChild(subRow);
+          });
+        }
+        row.appendChild(details);
+      }
+
       adminUsersList.appendChild(row);
     });
   }
@@ -4932,12 +5331,13 @@ function renderAdminUsersAndLinks() {
   if (links.length === 0) {
     const empty = document.createElement("p");
     empty.className = "field-hint";
-    empty.textContent = "No friend links found.";
+    empty.textContent = "No friend links match.";
     adminLinksList.appendChild(empty);
   } else {
     links.forEach((link) => {
       const row = document.createElement("div");
       row.className = "admin-list-row";
+      row.style.flexWrap = "wrap";
 
       const info = document.createElement("div");
       info.className = "admin-list-info";
@@ -4958,6 +5358,27 @@ function renderAdminUsersAndLinks() {
 
       info.append(title, sub);
 
+      const actions = document.createElement("div");
+      actions.className = "admin-list-actions";
+
+      const toggleStatusBtn = document.createElement("button");
+      toggleStatusBtn.type = "button";
+      toggleStatusBtn.className = "btn-secondary btn-compact";
+      toggleStatusBtn.textContent = link.status === "accepted" ? "Set Pending" : "Accept";
+      toggleStatusBtn.addEventListener("click", async () => {
+        try {
+          await adminUpdateLinkStatus(
+            link.id,
+            link.status === "accepted" ? "pending" : "accepted"
+          );
+          await loadAdminSnapshot();
+        } catch (err) {
+          if (adminFetchStatus) {
+            adminFetchStatus.textContent = err?.message || "Could not update link status.";
+          }
+        }
+      });
+
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn-coral-sm";
@@ -4975,7 +5396,8 @@ function renderAdminUsersAndLinks() {
         });
       });
 
-      row.append(info, delBtn);
+      actions.append(toggleStatusBtn, delBtn);
+      row.append(info, actions);
       adminLinksList.appendChild(row);
     });
   }
@@ -4983,7 +5405,7 @@ function renderAdminUsersAndLinks() {
 
 async function loadAdminSnapshot() {
   if (!isAdminUser()) return;
-  if (adminFetchStatus) adminFetchStatus.textContent = "Syncing insider data...";
+  if (adminFetchStatus) adminFetchStatus.textContent = "Syncing cloud data...";
   try {
     adminSnapshot = await fetchAdminInsiderSnapshot();
     renderAdminOverview();
@@ -4993,30 +5415,80 @@ async function loadAdminSnapshot() {
     }
   } catch (err) {
     if (adminFetchStatus) {
-      adminFetchStatus.textContent = err?.message || "Could not load insider data.";
+      adminFetchStatus.textContent = err?.message || "Could not load cloud snapshot.";
     }
   }
 }
 
-function openAdminConsole(trigger = null) {
-  if (!isAdminUser()) return;
-  authModal.close();
-  setAdminTab(adminActiveTab || "overview");
-  renderAdminOverview();
-  syncAdminControlsForm();
-  if (adminControlsStatus) adminControlsStatus.hidden = true;
-  adminModal.open(trigger);
-  loadAdminSnapshot();
-}
-
-pageSettingsAdminBtn?.addEventListener("click", () => openAdminConsole(pageSettingsAdminBtn));
+pageSettingsAdminBtn?.addEventListener("click", () => setActiveView("admin"));
 
 adminTabOverview?.addEventListener("click", () => setAdminTab("overview"));
-adminTabUsers?.addEventListener("click", () => setAdminTab("users"));
 adminTabControls?.addEventListener("click", () => setAdminTab("controls"));
+adminTabUsers?.addEventListener("click", () => setAdminTab("users"));
+adminTabStorage?.addEventListener("click", () => setAdminTab("storage"));
 adminRefreshBtn?.addEventListener("click", () => loadAdminSnapshot());
+adminDataSearch?.addEventListener("input", () => renderAdminUsersAndLinks());
+adminStorageRefreshBtn?.addEventListener("click", () => renderAdminStorage());
 
-[adminBannerToggle, adminSignupsToggle, adminLinkingToggle, adminOverlayToggle].forEach((btn) => {
+adminClearLocalLedgerBtn?.addEventListener("click", (event) => {
+  openConfirmModal({
+    title: "Clear local device ledger?",
+    message: "Removes local friends, local directory, and local history from this browser.",
+    confirmLabel: "Clear Local",
+    onConfirm: () => {
+      localPeople = [];
+      localDirectory = [];
+      localHistoryEntries = [];
+      saveLocalPeople();
+      saveLocalDirectory();
+      saveLocalHistory();
+      renderAdminStorage();
+      updateAuthUI();
+    },
+    trigger: event.currentTarget,
+  });
+});
+
+adminClearAllLocalBtn?.addEventListener("click", (event) => {
+  openConfirmModal({
+    title: "Wipe all site localStorage?",
+    message: "Clears all saved preferences, quick chips, and local ledger entries in this browser.",
+    confirmLabel: "Wipe All",
+    onConfirm: () => {
+      localStorage.clear();
+      localPeople = [];
+      localDirectory = [];
+      localHistoryEntries = [];
+      quickAmounts = [...DEFAULT_QUICK_AMOUNTS];
+      quickNotes = [...DEFAULT_QUICK_NOTES];
+      renderAdminStorage();
+      updateAuthUI();
+    },
+    trigger: event.currentTarget,
+  });
+});
+
+adminClearCachesBtn?.addEventListener("click", async () => {
+  if (!("caches" in window)) return;
+  const names = await caches.keys();
+  await Promise.all(names.map((n) => caches.delete(n)));
+  renderAdminStorage();
+});
+
+adminUnregisterSwBtn?.addEventListener("click", async () => {
+  if (!("serviceWorker" in navigator)) return;
+  const regs = await navigator.serviceWorker.getRegistrations();
+  await Promise.all(regs.map((r) => r.unregister()));
+  renderAdminStorage();
+});
+
+[
+  adminBannerToggle,
+  adminMaintenanceToggle,
+  adminSignupsToggle,
+  adminLinkingToggle,
+  adminOverlayToggle,
+].forEach((btn) => {
   btn?.addEventListener("click", () => {
     const next = btn.getAttribute("aria-checked") !== "true";
     btn.setAttribute("aria-checked", String(next));
@@ -5032,6 +5504,8 @@ adminControlsSave?.addEventListener("click", async () => {
     await saveAppConfig(currentUserProfile.uid, {
       bannerEnabled: adminBannerToggle?.getAttribute("aria-checked") === "true",
       bannerText: adminBannerInput?.value || "",
+      maintenanceMode: adminMaintenanceToggle?.getAttribute("aria-checked") === "true",
+      maintenanceMessage: adminMaintenanceInput?.value || "",
       allowNewSignups: adminSignupsToggle?.getAttribute("aria-checked") !== "false",
       allowFriendLinking: adminLinkingToggle?.getAttribute("aria-checked") !== "false",
       insiderOverlay: adminOverlayToggle?.getAttribute("aria-checked") === "true",
@@ -5047,24 +5521,29 @@ adminControlsSave?.addEventListener("click", async () => {
     }
   } finally {
     adminControlsSave.disabled = false;
-    adminControlsSave.textContent = "Save Controls";
+    adminControlsSave.textContent = "Save Site Controls";
   }
 });
 
 adminExportBtn?.addEventListener("click", () => {
   if (!isAdminUser()) return;
+  const localDump = {};
+  Object.keys(localStorage).forEach((k) => {
+    localDump[k] = localStorage.getItem(k);
+  });
   const data = {
     exportedAt: new Date().toISOString(),
     firebase: FIREBASE_INFO,
     admin: adminRecord,
     appConfig,
     snapshot: adminSnapshot,
+    localStorage: localDump,
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `settlr-insider-snapshot-${Date.now()}.json`;
+  a.download = `settlr-admin-snapshot-${Date.now()}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -5078,7 +5557,7 @@ subscribeAppConfig(
     appConfig = nextConfig;
     updateAuthUI();
     renderCurrentView();
-    if (adminBackdrop && !adminBackdrop.hidden) {
+    if (activeView === "admin" && isAdminUser()) {
       syncAdminControlsForm();
     }
   },

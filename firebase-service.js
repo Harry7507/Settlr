@@ -51,6 +51,8 @@ export const DEFAULT_APP_CONFIG = {
   allowNewSignups: true,
   allowFriendLinking: true,
   insiderOverlay: false,
+  maintenanceMode: false,
+  maintenanceMessage: "",
 };
 
 export function normalizeUsername(raw) {
@@ -267,7 +269,7 @@ export function subscribeAppConfig(onUpdate, onError) {
 }
 
 export async function saveAppConfig(adminUid, patch) {
-  const payload = {
+  const basePayload = {
     bannerEnabled: Boolean(patch.bannerEnabled),
     bannerText: String(patch.bannerText || "").trim().slice(0, 200),
     allowNewSignups: patch.allowNewSignups !== false,
@@ -276,8 +278,28 @@ export async function saveAppConfig(adminUid, patch) {
     updatedAt: Date.now(),
     updatedBy: adminUid || null,
   };
-  await setDoc(doc(db, "config", "app"), payload, { merge: true });
-  return payload;
+  const maintMode = Boolean(patch.maintenanceMode);
+  const maintMsg = String(patch.maintenanceMessage || "").trim().slice(0, 200);
+  const fullPayload = {
+    ...basePayload,
+    maintenanceMode: maintMode,
+    maintenanceMessage: maintMsg,
+  };
+  try {
+    await setDoc(doc(db, "config", "app"), fullPayload, { merge: true });
+    return fullPayload;
+  } catch (err) {
+    if (err?.code === "permission-denied" && !maintMode && !maintMsg) {
+      await setDoc(doc(db, "config", "app"), basePayload, { merge: true });
+      return { ...basePayload, maintenanceMode: false, maintenanceMessage: "" };
+    }
+    if (err?.code === "permission-denied") {
+      throw new Error(
+        "Firestore rules on Firebase need to be deployed before saving Maintenance Mode."
+      );
+    }
+    throw err;
+  }
 }
 
 export async function fetchAdminInsiderSnapshot() {
@@ -289,6 +311,25 @@ export async function fetchAdminInsiderSnapshot() {
   const users = [];
   usersSnap.forEach((docSnap) => users.push(docSnap.data()));
   users.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  const userStorage = {};
+  await Promise.all(
+    users.map(async (u) => {
+      try {
+        const [fSnap, pSnap] = await Promise.all([
+          getDocs(collection(db, "users", u.uid, "friends")),
+          getDocs(collection(db, "users", u.uid, "privateEntries")),
+        ]);
+        const friends = [];
+        fSnap.forEach((d) => friends.push(d.data()));
+        const privateEntries = [];
+        pSnap.forEach((d) => privateEntries.push(d.data()));
+        userStorage[u.uid] = { friends, privateEntries };
+      } catch {
+        userStorage[u.uid] = { friends: [], privateEntries: [] };
+      }
+    })
+  );
 
   const links = [];
   linksSnap.forEach((docSnap) => links.push({ id: docSnap.id, ...docSnap.data() }));
@@ -305,10 +346,22 @@ export async function fetchAdminInsiderSnapshot() {
   );
 
   const totalTransactions = linksWithTxCounts.reduce((acc, item) => acc + (item.txCount || 0), 0);
+  const totalFriendDocs = Object.values(userStorage).reduce(
+    (acc, item) => acc + item.friends.length,
+    0
+  );
+  const totalPrivateEntries = Object.values(userStorage).reduce(
+    (acc, item) => acc + item.privateEntries.length,
+    0
+  );
+
   return {
     users,
+    userStorage,
     links: linksWithTxCounts,
     totalTransactions,
+    totalFriendDocs,
+    totalPrivateEntries,
     fetchedAt: Date.now(),
   };
 }
@@ -323,6 +376,24 @@ export async function adminCleanupUserDocs(userObj) {
   if (userObj.username) batch.delete(doc(db, "usernames", userObj.username));
   if (userObj.phone) batch.delete(doc(db, "phones", userObj.phone));
   await batch.commit();
+}
+
+export async function adminDeleteUserFriend(targetUid, friendId) {
+  if (!targetUid || !friendId) return;
+  await deleteDoc(doc(db, "users", targetUid, "friends", friendId));
+}
+
+export async function adminDeleteUserPrivateEntry(targetUid, entryId) {
+  if (!targetUid || !entryId) return;
+  await deleteDoc(doc(db, "users", targetUid, "privateEntries", entryId));
+}
+
+export async function adminUpdateLinkStatus(linkId, status) {
+  if (!linkId || (status !== "pending" && status !== "accepted")) return;
+  await updateDoc(doc(db, "links", linkId), {
+    status,
+    updatedAt: Date.now(),
+  });
 }
 
 export async function adminDeleteLinkAndTransactions(linkId) {

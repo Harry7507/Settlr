@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.26" />
+  <link rel="stylesheet" href="styles.css?v=1.28" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -65,6 +65,19 @@
             <a href="#friends" class="nav-link" id="nav-friends">
               <span>Friends</span>
               <span class="nav-badge" id="nav-friends-badge" hidden>0</span>
+            </a>
+          </li>
+          <li class="nav-admin-item" id="nav-admin-item" hidden>
+            <a href="#admin" class="nav-link nav-link--admin" id="nav-admin">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 3L19 6.2V11.8C19 16.4 16 20.1 12 21.5C8 20.1 5 16.4 5 11.8V6.2L12 3Z"
+                  stroke="currentColor"
+                  stroke-width="2.1"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>Admin</span>
             </a>
           </li>
           <li><a href="#history" class="nav-link" id="nav-history">History</a></li>
@@ -149,6 +162,13 @@
 
       <div class="auth-banner app-config-banner" id="app-config-banner" hidden>
         <span class="auth-banner-text" id="app-config-banner-text"></span>
+      </div>
+
+      <div class="maintenance-card" id="maintenance-gate" hidden>
+        <h2 class="maintenance-title">Settlr is under maintenance</h2>
+        <p class="maintenance-desc" id="maintenance-gate-text">
+          We'll be back shortly. Only the site administrator has access right now.
+        </p>
       </div>
 
       <div class="auth-banner" id="auth-banner" hidden>
@@ -558,12 +578,12 @@
               aria-labelledby="settings-admin-heading"
               hidden
             >
-              <h2 class="settings-page-heading" id="settings-admin-heading">Insider</h2>
+              <h2 class="settings-page-heading" id="settings-admin-heading">Admin</h2>
               <div class="settings-page-row">
                 <div class="settings-item-info">
-                  <span class="settings-item-label">Admin &amp; Insider Console</span>
+                  <span class="settings-item-label">Admin Control Center</span>
                   <span class="settings-item-desc">
-                    Users, links, feature flags &amp; diagnostics
+                    Site controls, users, Firestore data &amp; storage
                   </span>
                 </div>
                 <button
@@ -695,62 +715,402 @@
           </section>
         </div>
       </div>
+
+      <div class="admin-view" id="admin-view" hidden>
+        <div class="main-toolbar admin-page-toolbar">
+          <div class="toolbar-heading">
+            <h1 class="section-title">Admin Control</h1>
+            <span class="admin-badge" id="admin-record-badge">Admin</span>
+          </div>
+          <div class="admin-actions-row">
+            <button type="button" class="btn-secondary btn-compact" id="admin-refresh-btn">
+              Refresh
+            </button>
+            <button type="button" class="btn-secondary btn-compact" id="admin-export-btn">
+              Export JSON
+            </button>
+          </div>
+        </div>
+
+        <p class="field-hint admin-fetch-line" id="admin-fetch-status"></p>
+
+        <div
+          class="segmented-control admin-page-tabs"
+          id="admin-tabs-group"
+          role="tablist"
+          aria-label="Admin sections"
+        >
+          <span class="segmented-pill" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="segmented-btn is-active"
+            id="admin-tab-overview"
+            data-admin-tab="overview"
+            role="tab"
+            aria-selected="true"
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            class="segmented-btn"
+            id="admin-tab-controls"
+            data-admin-tab="controls"
+            role="tab"
+            aria-selected="false"
+          >
+            Site
+          </button>
+          <button
+            type="button"
+            class="segmented-btn"
+            id="admin-tab-users"
+            data-admin-tab="users"
+            role="tab"
+            aria-selected="false"
+          >
+            Users
+          </button>
+          <button
+            type="button"
+            class="segmented-btn"
+            id="admin-tab-storage"
+            data-admin-tab="storage"
+            role="tab"
+            aria-selected="false"
+          >
+            Storage
+          </button>
+        </div>
+
+        <div class="admin-panel" id="admin-panel-overview">
+          <div class="admin-stats-grid">
+            <div class="admin-stat-box">
+              <span class="admin-stat-label">Registered Users</span>
+              <span class="admin-stat-value" id="admin-stat-users">—</span>
+            </div>
+            <div class="admin-stat-box">
+              <span class="admin-stat-label">Friend Links</span>
+              <span class="admin-stat-value" id="admin-stat-links">—</span>
+            </div>
+            <div class="admin-stat-box">
+              <span class="admin-stat-label">Shared Entries</span>
+              <span class="admin-stat-value" id="admin-stat-txs">—</span>
+            </div>
+            <div class="admin-stat-box">
+              <span class="admin-stat-label">Private Entries</span>
+              <span class="admin-stat-value" id="admin-stat-private">—</span>
+            </div>
+            <div class="admin-stat-box">
+              <span class="admin-stat-label">Friend Docs</span>
+              <span class="admin-stat-value" id="admin-stat-friends">—</span>
+            </div>
+            <div class="admin-stat-box">
+              <span class="admin-stat-label">Database</span>
+              <span class="admin-stat-value admin-stat-value--sm" id="admin-stat-db">settlr-db</span>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <span class="settings-item-label">Active Admin Session (Firebase)</span>
+            </div>
+            <div class="profile-meta-list">
+              <div class="profile-meta-row">
+                <span class="profile-meta-label">Name</span>
+                <span class="profile-meta-value" id="admin-info-name">—</span>
+              </div>
+              <div class="profile-meta-row">
+                <span class="profile-meta-label">Username</span>
+                <span class="profile-meta-value" id="admin-info-username">—</span>
+              </div>
+              <div class="profile-meta-row">
+                <span class="profile-meta-label">UID</span>
+                <span class="profile-meta-value admin-mono" id="admin-info-uid">—</span>
+              </div>
+              <div class="profile-meta-row">
+                <span class="profile-meta-label">Firebase Path</span>
+                <span class="profile-meta-value admin-mono" id="admin-info-path">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-panel" id="admin-panel-controls" hidden>
+          <div class="admin-card">
+            <div class="settings-divider-list">
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-label" id="admin-banner-label">Global Banner</span>
+                  <span class="settings-item-desc">Show announcement bar to all users</span>
+                </div>
+                <button
+                  type="button"
+                  class="theme-switch"
+                  id="admin-banner-toggle"
+                  role="switch"
+                  aria-checked="false"
+                  aria-labelledby="admin-banner-label"
+                >
+                  <span class="theme-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+
+              <div class="field-group">
+                <div class="outlined-field">
+                  <input
+                    type="text"
+                    class="field-input"
+                    id="admin-banner-input"
+                    placeholder=" "
+                    maxlength="200"
+                  />
+                  <label class="outlined-label" for="admin-banner-input">Banner message</label>
+                </div>
+              </div>
+
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-label" id="admin-maintenance-label">Maintenance Mode</span>
+                  <span class="settings-item-desc">Lock non-admin views with a maintenance notice</span>
+                </div>
+                <button
+                  type="button"
+                  class="theme-switch"
+                  id="admin-maintenance-toggle"
+                  role="switch"
+                  aria-checked="false"
+                  aria-labelledby="admin-maintenance-label"
+                >
+                  <span class="theme-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+
+              <div class="field-group">
+                <div class="outlined-field">
+                  <input
+                    type="text"
+                    class="field-input"
+                    id="admin-maintenance-input"
+                    placeholder=" "
+                    maxlength="200"
+                  />
+                  <label class="outlined-label" for="admin-maintenance-input">Maintenance message</label>
+                </div>
+              </div>
+
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-label" id="admin-signups-label">Allow New Signups</span>
+                  <span class="settings-item-desc">Enable new user registration</span>
+                </div>
+                <button
+                  type="button"
+                  class="theme-switch"
+                  id="admin-signups-toggle"
+                  role="switch"
+                  aria-checked="true"
+                  aria-labelledby="admin-signups-label"
+                >
+                  <span class="theme-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-label" id="admin-linking-label">Allow Friend Linking</span>
+                  <span class="settings-item-desc">Admin always retains access</span>
+                </div>
+                <button
+                  type="button"
+                  class="theme-switch"
+                  id="admin-linking-toggle"
+                  role="switch"
+                  aria-checked="true"
+                  aria-labelledby="admin-linking-label"
+                >
+                  <span class="theme-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-label" id="admin-overlay-label">Insider IDs Overlay</span>
+                  <span class="settings-item-desc">Show internal doc/link IDs on Home &amp; Friends</span>
+                </div>
+                <button
+                  type="button"
+                  class="theme-switch"
+                  id="admin-overlay-toggle"
+                  role="switch"
+                  aria-checked="false"
+                  aria-labelledby="admin-overlay-label"
+                >
+                  <span class="theme-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
+
+            <p class="field-hint" id="admin-controls-status" hidden></p>
+            <div class="admin-actions-row">
+              <button type="button" class="btn-primary btn-compact" id="admin-controls-save">
+                Save Site Controls
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-panel" id="admin-panel-users" hidden>
+          <div class="field-group">
+            <div class="outlined-field">
+              <input
+                type="search"
+                class="field-input"
+                id="admin-data-search"
+                placeholder=" "
+                autocomplete="off"
+              />
+              <label class="outlined-label" for="admin-data-search">
+                Filter users, usernames, emails or link IDs
+              </label>
+            </div>
+          </div>
+
+          <div class="admin-section-header">
+            <span class="settings-item-label">Registered Accounts &amp; Cloud Storage</span>
+            <span class="people-count" id="admin-users-count">0</span>
+          </div>
+          <div class="admin-list" id="admin-users-list"></div>
+
+          <div class="admin-section-header">
+            <span class="settings-item-label">Friend Links &amp; Shared Ledgers</span>
+            <span class="people-count" id="admin-links-count">0</span>
+          </div>
+          <div class="admin-list" id="admin-links-list"></div>
+        </div>
+
+        <div class="admin-panel" id="admin-panel-storage" hidden>
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <span class="settings-item-label">Browser &amp; Site Storage</span>
+              <span class="field-hint" id="admin-storage-quota">Checking...</span>
+            </div>
+            <div class="admin-actions-row">
+              <button type="button" class="btn-secondary btn-compact" id="admin-storage-refresh">
+                Refresh Storage
+              </button>
+              <button type="button" class="btn-secondary btn-compact" id="admin-clear-local-ledger">
+                Clear Local Ledger
+              </button>
+              <button type="button" class="btn-coral-sm" id="admin-clear-all-local">
+                Wipe All localStorage
+              </button>
+            </div>
+            <div class="admin-list" id="admin-localstorage-list"></div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <span class="settings-item-label">Service Worker &amp; Cache Storage</span>
+              <span class="field-hint" id="admin-sw-status">—</span>
+            </div>
+            <div class="admin-actions-row">
+              <button type="button" class="btn-secondary btn-compact" id="admin-clear-caches">
+                Clear All Caches
+              </button>
+              <button type="button" class="btn-coral-sm" id="admin-unregister-sw">
+                Reset Service Worker
+              </button>
+            </div>
+            <div class="admin-list" id="admin-cache-list"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
     <span class="mobile-nav-pill" id="mobile-nav-pill" aria-hidden="true"></span>
 
-    <button
-      type="button"
-      class="mobile-nav-item is-active"
-      id="mobile-nav-home"
-      aria-label="Home"
-      aria-current="page"
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M3 10.5L12 3L21 10.5V20C21 20.55 20.55 21 20 21H15V14.5H9V21H4C3.45 21 3 20.55 3 20V10.5Z"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linejoin="round"
-        />
-      </svg>
-      <span class="mobile-nav-label">Home</span>
-    </button>
-
-    <button type="button" class="mobile-nav-item" id="mobile-nav-friends" aria-label="Friends">
-      <span class="mobile-nav-icon-wrap">
+    <div class="mobile-nav-group">
+      <button
+        type="button"
+        class="mobile-nav-item is-active"
+        id="mobile-nav-home"
+        aria-label="Home"
+        aria-current="page"
+      >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
-            d="M16 19C16 16.5 13.3 15 10 15C6.7 15 4 16.5 4 19M17.5 14.2C19.3 14.6 20.5 15.8 20.5 17.5M14.5 5.2C15.9 5.7 16.8 7 16.8 8.5C16.8 10 15.9 11.3 14.5 11.8M10 11.8C11.9 11.8 13.4 10.3 13.4 8.4C13.4 6.5 11.9 5 10 5C8.1 5 6.6 6.5 6.6 8.4C6.6 10.3 8.1 11.8 10 11.8Z"
+            d="M3 10.5L12 3L21 10.5V20C21 20.55 20.55 21 20 21H15V14.5H9V21H4C3.45 21 3 20.55 3 20V10.5Z"
             stroke="currentColor"
             stroke-width="2"
-            stroke-linecap="round"
+            stroke-linejoin="round"
           />
         </svg>
-        <span class="mobile-nav-dot" id="mobile-friends-badge" hidden></span>
-      </span>
-      <span class="mobile-nav-label">Friends</span>
-    </button>
+        <span class="mobile-nav-label">Home</span>
+      </button>
 
-    <button type="button" class="mobile-nav-item" id="mobile-nav-history" aria-label="History">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <button type="button" class="mobile-nav-item" id="mobile-nav-friends" aria-label="Friends">
+        <span class="mobile-nav-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M16 19C16 16.5 13.3 15 10 15C6.7 15 4 16.5 4 19M17.5 14.2C19.3 14.6 20.5 15.8 20.5 17.5M14.5 5.2C15.9 5.7 16.8 7 16.8 8.5C16.8 10 15.9 11.3 14.5 11.8M10 11.8C11.9 11.8 13.4 10.3 13.4 8.4C13.4 6.5 11.9 5 10 5C8.1 5 6.6 6.5 6.6 8.4C6.6 10.3 8.1 11.8 10 11.8Z"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span class="mobile-nav-dot" id="mobile-friends-badge" hidden></span>
+        </span>
+        <span class="mobile-nav-label">Friends</span>
+      </button>
+    </div>
+
+    <button
+      type="button"
+      class="mobile-nav-admin"
+      id="mobile-nav-admin"
+      aria-label="Admin"
+      title="Admin Control"
+      hidden
+    >
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
-          d="M12 8V12L14.8 14.2M3.5 12C3.5 7.3 7.3 3.5 12 3.5C16.7 3.5 20.5 7.3 20.5 12C20.5 16.7 16.7 20.5 12 20.5C8.7 20.5 5.9 18.6 4.5 15.8"
+          d="M12 3L19 6.2V11.8C19 16.4 16 20.1 12 21.5C8 20.1 5 16.4 5 11.8V6.2L12 3Z"
           stroke="currentColor"
-          stroke-width="2"
+          stroke-width="2.1"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M9.5 12L11.2 13.7L14.8 10.1"
+          stroke="currentColor"
+          stroke-width="2.1"
           stroke-linecap="round"
           stroke-linejoin="round"
         />
       </svg>
-      <span class="mobile-nav-label">History</span>
     </button>
 
-    <button type="button" class="mobile-nav-item" id="mobile-nav-profile" aria-label="Profile">
-      <span class="nav-profile-logo" id="mobile-profile-logo" aria-hidden="true"></span>
-      <span class="mobile-nav-label">Profile</span>
-    </button>
+    <div class="mobile-nav-group">
+      <button type="button" class="mobile-nav-item" id="mobile-nav-history" aria-label="History">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 8V12L14.8 14.2M3.5 12C3.5 7.3 7.3 3.5 12 3.5C16.7 3.5 20.5 7.3 20.5 12C20.5 16.7 16.7 20.5 12 20.5C8.7 20.5 5.9 18.6 4.5 15.8"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span class="mobile-nav-label">History</span>
+      </button>
+
+      <button type="button" class="mobile-nav-item" id="mobile-nav-profile" aria-label="Profile">
+        <span class="nav-profile-logo" id="mobile-profile-logo" aria-hidden="true"></span>
+        <span class="mobile-nav-label">Profile</span>
+      </button>
+    </div>
   </nav>
 
   <!-- Pick from Friends Modal (Add People on Home) -->
@@ -1548,222 +1908,6 @@
     </div>
   </div>
 
-  <!-- Admin & Insider Console Modal -->
-  <div class="modal-backdrop modal-backdrop--sheet" id="admin-backdrop" hidden>
-    <div
-      class="modal-dialog modal-dialog--wide modal-dialog--sheet"
-      id="admin-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="admin-modal-title"
-    >
-      <div class="modal-header">
-        <div class="modal-header-text">
-          <h2 class="modal-title" id="admin-modal-title">Insider Console</h2>
-          <p class="modal-subtitle" id="admin-modal-subtitle">
-            Admin access · Edit admins/{uid} or config/app in Firebase Console
-          </p>
-        </div>
-        <button
-          type="button"
-          class="icon-close"
-          id="admin-close"
-          aria-label="Close insider console"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M6 6L18 18M18 6L6 18"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-      </div>
-
-      <div class="admin-tabs" role="tablist">
-        <button type="button" class="admin-tab is-active" id="admin-tab-overview" role="tab" aria-selected="true">
-          Overview
-        </button>
-        <button type="button" class="admin-tab" id="admin-tab-users" role="tab" aria-selected="false">
-          Users &amp; Links
-        </button>
-        <button type="button" class="admin-tab" id="admin-tab-controls" role="tab" aria-selected="false">
-          Controls
-        </button>
-      </div>
-
-      <div class="modal-body modal-body--scroll admin-panel" id="admin-panel-overview">
-        <div class="admin-stats-grid">
-          <div class="admin-stat-box">
-            <span class="admin-stat-label">Registered Users</span>
-            <span class="admin-stat-value" id="admin-stat-users">—</span>
-          </div>
-          <div class="admin-stat-box">
-            <span class="admin-stat-label">Friend Links</span>
-            <span class="admin-stat-value" id="admin-stat-links">—</span>
-          </div>
-          <div class="admin-stat-box">
-            <span class="admin-stat-label">Shared Entries</span>
-            <span class="admin-stat-value" id="admin-stat-txs">—</span>
-          </div>
-          <div class="admin-stat-box">
-            <span class="admin-stat-label">Database</span>
-            <span class="admin-stat-value admin-stat-value--sm" id="admin-stat-db">settlr-db</span>
-          </div>
-        </div>
-
-        <div class="admin-card">
-          <div class="admin-card-header">
-            <span class="settings-item-label">Active Admin Record (Firebase)</span>
-            <span class="admin-badge" id="admin-record-badge">Admin</span>
-          </div>
-          <div class="profile-meta-list">
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">Name</span>
-              <span class="profile-meta-value" id="admin-info-name">—</span>
-            </div>
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">Username</span>
-              <span class="profile-meta-value" id="admin-info-username">—</span>
-            </div>
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">UID</span>
-              <span class="profile-meta-value admin-mono" id="admin-info-uid">—</span>
-            </div>
-            <div class="profile-meta-row">
-              <span class="profile-meta-label">Firebase Path</span>
-              <span class="profile-meta-value admin-mono" id="admin-info-path">—</span>
-            </div>
-          </div>
-          <p class="field-hint">
-            Any edit to <code>admins/{uid}</code> or <code>config/app</code> in Firebase Console updates this app live.
-          </p>
-        </div>
-
-        <div class="admin-actions-row">
-          <button type="button" class="btn-secondary btn-compact" id="admin-refresh-btn">
-            Refresh Data
-          </button>
-          <button type="button" class="btn-secondary btn-compact" id="admin-export-btn">
-            Export Snapshot JSON
-          </button>
-        </div>
-      </div>
-
-      <div class="modal-body modal-body--scroll admin-panel" id="admin-panel-users" hidden>
-        <div class="admin-section-header">
-          <span class="settings-item-label">Registered Accounts</span>
-          <span class="people-count" id="admin-users-count">0</span>
-        </div>
-        <div class="admin-list" id="admin-users-list"></div>
-
-        <div class="admin-section-header">
-          <span class="settings-item-label">Friend Links</span>
-          <span class="people-count" id="admin-links-count">0</span>
-        </div>
-        <div class="admin-list" id="admin-links-list"></div>
-      </div>
-
-      <div class="modal-body modal-body--scroll admin-panel" id="admin-panel-controls" hidden>
-        <div class="settings-divider-list">
-          <div class="settings-item">
-            <div class="settings-item-info">
-              <span class="settings-item-label" id="admin-banner-label">Global Banner</span>
-              <span class="settings-item-desc">Show announcement bar to all users</span>
-            </div>
-            <button
-              type="button"
-              class="theme-switch"
-              id="admin-banner-toggle"
-              role="switch"
-              aria-checked="false"
-              aria-labelledby="admin-banner-label"
-            >
-              <span class="theme-switch-thumb" aria-hidden="true"></span>
-            </button>
-          </div>
-
-          <div class="field-group">
-            <div class="outlined-field">
-              <input
-                type="text"
-                class="field-input"
-                id="admin-banner-input"
-                placeholder=" "
-                maxlength="200"
-              />
-              <label class="outlined-label" for="admin-banner-input">Banner message</label>
-            </div>
-          </div>
-
-          <div class="settings-item">
-            <div class="settings-item-info">
-              <span class="settings-item-label" id="admin-signups-label">Allow New Signups</span>
-              <span class="settings-item-desc">Enable Step 1–2 user registration</span>
-            </div>
-            <button
-              type="button"
-              class="theme-switch"
-              id="admin-signups-toggle"
-              role="switch"
-              aria-checked="true"
-              aria-labelledby="admin-signups-label"
-            >
-              <span class="theme-switch-thumb" aria-hidden="true"></span>
-            </button>
-          </div>
-
-          <div class="settings-item">
-            <div class="settings-item-info">
-              <span class="settings-item-label" id="admin-linking-label">Allow Friend Linking</span>
-              <span class="settings-item-desc">Admin always retains access</span>
-            </div>
-            <button
-              type="button"
-              class="theme-switch"
-              id="admin-linking-toggle"
-              role="switch"
-              aria-checked="true"
-              aria-labelledby="admin-linking-label"
-            >
-              <span class="theme-switch-thumb" aria-hidden="true"></span>
-            </button>
-          </div>
-
-          <div class="settings-item">
-            <div class="settings-item-info">
-              <span class="settings-item-label" id="admin-overlay-label">Insider IDs Overlay</span>
-              <span class="settings-item-desc">Show internal IDs on cards &amp; rows</span>
-            </div>
-            <button
-              type="button"
-              class="theme-switch"
-              id="admin-overlay-toggle"
-              role="switch"
-              aria-checked="false"
-              aria-labelledby="admin-overlay-label"
-            >
-              <span class="theme-switch-thumb" aria-hidden="true"></span>
-            </button>
-          </div>
-        </div>
-
-        <p class="field-hint" id="admin-controls-status" hidden></p>
-        <div class="admin-actions-row">
-          <button type="button" class="btn-primary btn-compact" id="admin-controls-save">
-            Save Controls
-          </button>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <span class="field-hint admin-status-text" id="admin-fetch-status"></span>
-        <button type="button" class="btn-secondary" id="admin-done-btn">Close</button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="app.js?v=1.26"></script>
+  <script type="module" src="app.js?v=1.28"></script>
 </body>
 </html>
