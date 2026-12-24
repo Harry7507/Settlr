@@ -69,8 +69,6 @@ const brandLink = document.querySelector(".brand");
 const navHome = document.querySelector("#nav-home");
 const navFriends = document.querySelector("#nav-friends");
 const navFriendsBadge = document.querySelector("#nav-friends-badge");
-const navAdminItem = document.querySelector("#nav-admin-item");
-const navAdmin = document.querySelector("#nav-admin");
 const navHistory = document.querySelector("#nav-history");
 const navProfile = document.querySelector("#nav-profile");
 const navProfileLogo = document.querySelector("#nav-profile-logo");
@@ -80,7 +78,6 @@ const mobileNavPill = document.querySelector("#mobile-nav-pill");
 const mobileNavHome = document.querySelector("#mobile-nav-home");
 const mobileNavFriends = document.querySelector("#mobile-nav-friends");
 const mobileFriendsBadge = document.querySelector("#mobile-friends-badge");
-const mobileNavAdmin = document.querySelector("#mobile-nav-admin");
 const mobileNavHistory = document.querySelector("#mobile-nav-history");
 const mobileNavProfile = document.querySelector("#mobile-nav-profile");
 const mobileProfileLogo = document.querySelector("#mobile-profile-logo");
@@ -135,7 +132,6 @@ const profileImportLocalSection = document.querySelector("#profile-import-local-
 const profileImportLocalSummary = document.querySelector("#profile-import-local-summary");
 const profileImportLocalBtn = document.querySelector("#profile-import-local-btn");
 const pageSettingsAdminSection = document.querySelector("#page-settings-admin-section");
-const pageSettingsAdminBtn = document.querySelector("#page-settings-admin-btn");
 
 const accountTrigger = document.querySelector("#account-trigger");
 const accountPillAvatar = document.querySelector("#account-pill-avatar");
@@ -263,7 +259,6 @@ const profileAvatarRemove = document.querySelector("#profile-avatar-remove");
 const profileEmailVal = document.querySelector("#profile-email-val");
 
 // Admin Control Center Page
-const adminView = document.querySelector("#admin-view");
 const adminTabsGroup = document.querySelector("#admin-tabs-group");
 const adminTabOverview = document.querySelector("#admin-tab-overview");
 const adminTabControls = document.querySelector("#admin-tab-controls");
@@ -1338,6 +1333,10 @@ function populateProfileView() {
   if (profilePhoneInput && document.activeElement !== profilePhoneInput) {
     profilePhoneInput.value = effective.phone || "";
   }
+
+  if (isAdmin && activeView === "profile") {
+    syncSegmentedPill(adminTabsGroup, false);
+  }
 }
 
 function updateAuthUI() {
@@ -1366,14 +1365,6 @@ function updateAuthUI() {
     if (isAdmin) accountAdminBadge.textContent = effectiveProfile.badge || "Admin";
   }
 
-  if (navAdminItem) navAdminItem.hidden = !isAdmin;
-  if (mobileNavAdmin) mobileNavAdmin.hidden = !isAdmin;
-  mobileBottomNav?.classList.toggle("has-admin-nav", isAdmin);
-
-  if (!isAdmin && activeView === "admin") {
-    setActiveView("home");
-    return;
-  }
   updateMobileNavPill(false);
 
   if (accountPillAvatar) {
@@ -2461,8 +2452,12 @@ function startCloudSubscriptions(profile) {
         renderCurrentView();
         if (isAdminUser()) {
           renderAdminOverview();
-          if (activeView === "admin" && !adminSnapshot) {
-            loadAdminSnapshot();
+          if (activeView === "profile" && isAdminUser()) {
+            renderAdminOverview();
+            syncAdminControlsForm();
+            renderAdminStorage();
+            syncSegmentedPill(adminTabsGroup, false);
+            if (!adminSnapshot) loadAdminSnapshot();
           }
         }
       },
@@ -4624,16 +4619,13 @@ clearHistoryBtn?.addEventListener("click", (event) => {
 // ===============================================================
 
 function getActiveViewOrder() {
-  return isAdminUser()
-    ? ["home", "friends", "admin", "history", "profile"]
-    : ["home", "friends", "history", "profile"];
+  return ["home", "friends", "history", "profile"];
 }
 
 function getViewContainers() {
   return {
     home: homeView,
     friends: friendsView,
-    admin: adminView,
     history: historyView,
     profile: profileView,
   };
@@ -4642,11 +4634,6 @@ function getViewContainers() {
 function updateMobileNavPill(animate = true) {
   if (!mobileBottomNav || !mobileNavPill || mobileBottomNav.clientWidth === 0) return;
 
-  const hasAdminNav = isAdminUser();
-  if (hasAdminNav && activeView === "admin") {
-    mobileNavPill.style.opacity = "0";
-    return;
-  }
   mobileNavPill.style.opacity = "1";
 
   const cs = getComputedStyle(mobileBottomNav);
@@ -4660,37 +4647,14 @@ function updateMobileNavPill(animate = true) {
   const regularViews = ["home", "friends", "history", "profile"];
   const regularIdx = Math.max(0, regularViews.indexOf(activeView));
 
-  let targetLeft = 0;
-  let targetWidth = 0;
-
-  if (hasAdminNav) {
-    const adminWidth = mobileNavAdmin?.offsetWidth || 54;
-    const adminMargins = 12;
-    const groupGap = 2;
-    const innerWidth = mobileBottomNav.clientWidth - padLeft - padRight;
-    const halfWidth = Math.max(0, (innerWidth - adminWidth - adminMargins) / 2);
-    const trackWidth = Math.max(0, halfWidth - groupGap);
-    const ACTIVE_WEIGHT = 2.15;
-    const TOTAL_WEIGHT = 1 + ACTIVE_WEIGHT;
-    const freeSpace = Math.max(0, trackWidth - btnBase * 2);
-    const unit = freeSpace / TOTAL_WEIGHT;
-    const inactiveWidth = btnBase + unit;
-    targetWidth = btnBase + ACTIVE_WEIGHT * unit;
-
-    const isRightHalf = regularIdx >= 2;
-    const halfOffset = isRightHalf ? halfWidth + adminWidth + adminMargins : 0;
-    const localIdx = isRightHalf ? regularIdx - 2 : regularIdx;
-    targetLeft = halfOffset + localIdx * (inactiveWidth + groupGap);
-  } else {
-    const trackWidth = mobileBottomNav.clientWidth - padLeft - padRight - gap * 3;
-    const ACTIVE_WEIGHT = 2.45;
-    const TOTAL_WEIGHT = 3 + ACTIVE_WEIGHT;
-    const freeSpace = Math.max(0, trackWidth - btnBase * 4);
-    const unit = freeSpace / TOTAL_WEIGHT;
-    const inactiveWidth = btnBase + unit;
-    targetWidth = btnBase + ACTIVE_WEIGHT * unit;
-    targetLeft = regularIdx * (inactiveWidth + gap);
-  }
+  const trackWidth = mobileBottomNav.clientWidth - padLeft - padRight - gap * 3;
+  const ACTIVE_WEIGHT = 2.45;
+  const TOTAL_WEIGHT = 3 + ACTIVE_WEIGHT;
+  const freeSpace = Math.max(0, trackWidth - btnBase * 4);
+  const unit = freeSpace / TOTAL_WEIGHT;
+  const inactiveWidth = btnBase + unit;
+  const targetWidth = btnBase + ACTIVE_WEIGHT * unit;
+  const targetLeft = regularIdx * (inactiveWidth + gap);
 
   if (!animate) {
     mobileNavPill.style.transition = "none";
@@ -4746,7 +4710,6 @@ function renderCurrentView() {
   if (lockedByMaintenance) {
     if (homeView) homeView.hidden = true;
     if (friendsView) friendsView.hidden = true;
-    if (adminView) adminView.hidden = true;
     if (historyView) historyView.hidden = true;
     if (profileView) profileView.hidden = true;
     if (mobileSearchBar) mobileSearchBar.hidden = true;
@@ -4755,24 +4718,14 @@ function renderCurrentView() {
   }
 
   const isProfile = activeView === "profile";
-  const isAdminPage = activeView === "admin" && isAdmin;
   if (homeView) homeView.hidden = activeView !== "home";
   if (friendsView) friendsView.hidden = activeView !== "friends";
-  if (adminView) adminView.hidden = !isAdminPage;
   if (historyView) historyView.hidden = activeView !== "history";
   if (profileView) profileView.hidden = !isProfile;
-  if (mobileSearchBar) mobileSearchBar.hidden = isProfile || isAdminPage;
-  if (authBanner) authBanner.hidden = isCloudMode() || isProfile || isAdminPage;
+  if (mobileSearchBar) mobileSearchBar.hidden = isProfile;
+  if (authBanner) authBanner.hidden = isCloudMode() || isProfile;
 
-  if (isAdminPage) {
-    if (emptyState) emptyState.hidden = true;
-    if (peopleWorkspace) peopleWorkspace.hidden = true;
-    renderAdminOverview();
-    syncAdminControlsForm();
-    renderAdminStorage();
-    syncSegmentedPill(adminTabsGroup, false);
-    if (!adminSnapshot) loadAdminSnapshot();
-  } else if (activeView === "friends") {
+  if (activeView === "friends") {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
     renderFriendsView();
@@ -4784,6 +4737,13 @@ function renderCurrentView() {
     if (emptyState) emptyState.hidden = true;
     if (peopleWorkspace) peopleWorkspace.hidden = true;
     populateProfileView();
+    if (isAdmin) {
+      renderAdminOverview();
+      syncAdminControlsForm();
+      renderAdminStorage();
+      syncSegmentedPill(adminTabsGroup, false);
+      if (!adminSnapshot) loadAdminSnapshot();
+    }
     syncAllSegmentedPills(false);
   } else {
     renderPeople();
@@ -4791,9 +4751,6 @@ function renderCurrentView() {
 }
 
 function setActiveView(view) {
-  if (view === "admin" && !isAdminUser()) {
-    view = "home";
-  }
   const prevView = activeView;
   activeView = view;
   if (prevView !== view) {
@@ -4802,31 +4759,26 @@ function setActiveView(view) {
 
   const isHome = view === "home";
   const isFriends = view === "friends";
-  const isAdminPage = view === "admin";
   const isHistory = view === "history";
   const isProfile = view === "profile";
 
   navHome?.classList.toggle("is-active", isHome);
   navFriends?.classList.toggle("is-active", isFriends);
-  navAdmin?.classList.toggle("is-active", isAdminPage);
   navHistory?.classList.toggle("is-active", isHistory);
   navProfile?.classList.toggle("is-active", isProfile);
 
   mobileNavHome?.classList.toggle("is-active", isHome);
   mobileNavFriends?.classList.toggle("is-active", isFriends);
-  mobileNavAdmin?.classList.toggle("is-active", isAdminPage);
   mobileNavHistory?.classList.toggle("is-active", isHistory);
   mobileNavProfile?.classList.toggle("is-active", isProfile);
 
   [
     navHome,
     navFriends,
-    navAdmin,
     navHistory,
     navProfile,
     mobileNavHome,
     mobileNavFriends,
-    mobileNavAdmin,
     mobileNavHistory,
     mobileNavProfile,
   ].forEach((el) => el?.removeAttribute("aria-current"));
@@ -4836,9 +4788,6 @@ function setActiveView(view) {
   } else if (isFriends) {
     navFriends?.setAttribute("aria-current", "page");
     mobileNavFriends?.setAttribute("aria-current", "page");
-  } else if (isAdminPage) {
-    navAdmin?.setAttribute("aria-current", "page");
-    mobileNavAdmin?.setAttribute("aria-current", "page");
   } else if (isHistory) {
     navHistory?.setAttribute("aria-current", "page");
     mobileNavHistory?.setAttribute("aria-current", "page");
@@ -4860,10 +4809,6 @@ navFriends?.addEventListener("click", (e) => {
   e.preventDefault();
   setActiveView("friends");
 });
-navAdmin?.addEventListener("click", (e) => {
-  e.preventDefault();
-  setActiveView("admin");
-});
 navHistory?.addEventListener("click", (e) => {
   e.preventDefault();
   setActiveView("history");
@@ -4879,7 +4824,6 @@ brandLink?.addEventListener("click", (e) => {
 
 mobileNavHome?.addEventListener("click", () => setActiveView("home"));
 mobileNavFriends?.addEventListener("click", () => setActiveView("friends"));
-mobileNavAdmin?.addEventListener("click", () => setActiveView("admin"));
 mobileNavHistory?.addEventListener("click", () => setActiveView("history"));
 mobileNavProfile?.addEventListener("click", () => setActiveView("profile"));
 
@@ -5420,7 +5364,6 @@ async function loadAdminSnapshot() {
   }
 }
 
-pageSettingsAdminBtn?.addEventListener("click", () => setActiveView("admin"));
 
 adminTabOverview?.addEventListener("click", () => setAdminTab("overview"));
 adminTabControls?.addEventListener("click", () => setAdminTab("controls"));
@@ -5557,7 +5500,7 @@ subscribeAppConfig(
     appConfig = nextConfig;
     updateAuthUI();
     renderCurrentView();
-    if (activeView === "admin" && isAdminUser()) {
+    if (activeView === "profile" && isAdminUser()) {
       syncAdminControlsForm();
     }
   },

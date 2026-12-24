@@ -237,41 +237,8 @@ textarea {
   font-weight: 600;
 }
 
-.nav-admin-item[hidden],
-.mobile-nav-admin[hidden],
-.admin-view[hidden],
 .maintenance-card[hidden] {
   display: none !important;
-}
-
-.nav-link--admin {
-  border-radius: 999px;
-  padding: 6px 13px;
-  color: var(--text-primary);
-  background: linear-gradient(135deg, var(--teal-soft), var(--accent-soft), var(--coral-soft));
-  border: 1px solid var(--border);
-  font-weight: 600;
-  transition:
-    background 0.22s ease,
-    border-color 0.22s ease,
-    color 0.2s ease,
-    transform 0.14s ease,
-    box-shadow 0.22s ease;
-}
-
-.nav-link--admin:hover {
-  background: linear-gradient(135deg, var(--teal-soft), var(--accent-soft), var(--coral-soft));
-  border-color: var(--accent);
-  color: var(--text-primary);
-  transform: translateY(-1px);
-}
-
-.nav-link--admin.is-active,
-.nav-link--admin.is-active:hover {
-  background: linear-gradient(135deg, var(--brand-teal), var(--accent-fill), var(--brand-coral));
-  border-color: transparent;
-  color: #ffffff;
-  box-shadow: 0 4px 14px rgba(167, 139, 250, 0.34);
 }
 
 .modal-backdrop {
@@ -2528,7 +2495,6 @@ button.person-balance:active {
 
 .home-view.is-entering-right,
 .friends-view.is-entering-right,
-.admin-view.is-entering-right,
 .history-view.is-entering-right,
 .profile-view.is-entering-right {
   animation: pageEnterFromRight 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -2536,7 +2502,6 @@ button.person-balance:active {
 
 .home-view.is-entering-left,
 .friends-view.is-entering-left,
-.admin-view.is-entering-left,
 .history-view.is-entering-left,
 .profile-view.is-entering-left {
   animation: pageEnterFromLeft 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -2760,12 +2725,10 @@ button.person-balance:active {
 @media (prefers-reduced-motion: reduce) {
   .home-view.is-entering-right,
   .friends-view.is-entering-right,
-  .admin-view.is-entering-right,
   .history-view.is-entering-right,
   .profile-view.is-entering-right,
   .home-view.is-entering-left,
   .friends-view.is-entering-left,
-  .admin-view.is-entering-left,
   .history-view.is-entering-left,
   .profile-view.is-entering-left {
     animation: none;
@@ -2899,18 +2862,31 @@ button.person-balance:active {
   font-weight: 600;
 }
 
-.admin-view {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.profile-page-stack:has(.settings-page-section--admin:not([hidden])) {
+  max-width: 700px;
 }
 
-.admin-page-toolbar {
-  margin-bottom: 0;
+.settings-page-section--admin {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.settings-page-section--admin[hidden] {
+  display: none !important;
+}
+
+.admin-embed-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  flex-wrap: wrap;
 }
 
 .admin-fetch-line {
-  margin: -6px 0 0;
+  margin: -4px 0 0;
 }
 
 .admin-page-tabs {
@@ -3183,72 +3159,6 @@ button.person-balance:active {
       opacity 0.22s ease,
       background-color 0.28s ease,
       border-color 0.28s ease;
-  }
-
-  .mobile-nav-group {
-    display: contents;
-  }
-
-  .mobile-bottom-nav.has-admin-nav .mobile-nav-group {
-    flex: 1 1 0%;
-    min-width: 0;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-
-  .mobile-bottom-nav.has-admin-nav .mobile-nav-item {
-    padding: 0 8px;
-  }
-
-  .mobile-bottom-nav.has-admin-nav .mobile-nav-item.is-active {
-    flex: 2.15 1 0%;
-    gap: 6px;
-  }
-
-  .mobile-nav-admin {
-    position: relative;
-    z-index: 2;
-    width: 54px;
-    height: 54px;
-    flex: 0 0 54px;
-    margin: 0 6px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: linear-gradient(
-      135deg,
-      var(--brand-teal) 0%,
-      var(--accent-fill) 52%,
-      var(--brand-coral) 100%
-    );
-    color: #ffffff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transform: translateY(-18px);
-    box-shadow:
-      0 0 0 5px var(--bg-page),
-      0 8px 20px rgba(167, 139, 250, 0.34);
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1),
-      box-shadow 0.26s ease,
-      filter 0.2s ease;
-  }
-
-  .mobile-nav-admin:active {
-    transform: translateY(-16px) scale(0.94);
-  }
-
-  .mobile-nav-admin.is-active {
-    transform: translateY(-20px) scale(1.06);
-    box-shadow:
-      0 0 0 5px var(--bg-page),
-      0 0 0 7px var(--accent-fill),
-      0 10px 24px rgba(245, 68, 97, 0.36);
   }
 
   .mobile-nav-item {
