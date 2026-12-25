@@ -3081,7 +3081,12 @@ function renderFriendsView() {
     }
     subline.appendChild(badge);
 
-    if (typeof derived.balance === "number") {
+    if (derived.balance === 0) {
+      const balSpan = document.createElement("span");
+      balSpan.className = "person-status";
+      balSpan.textContent = "Balanced";
+      subline.appendChild(balSpan);
+    } else if (typeof derived.balance === "number") {
       const isMasked = privacyMode && !revealedPersonIds.has(friend.id);
       const balSpan = document.createElement(privacyMode ? "button" : "span");
       if (balSpan.tagName === "BUTTON") balSpan.type = "button";
@@ -3094,7 +3099,7 @@ function renderFriendsView() {
         balSpan.setAttribute("aria-label", `Reveal balance for ${friend.name}`);
       } else {
         if (derived.balance > 0) balSpan.classList.add("person-status--receive");
-        else if (derived.balance < 0) balSpan.classList.add("person-status--give");
+        else balSpan.classList.add("person-status--give");
         balSpan.textContent = formatMoney(derived.balance);
         if (privacyMode) {
           balSpan.title = "Tap to hide balance";
@@ -3963,14 +3968,10 @@ function requestDeleteHistoryEntry(entry, trigger) {
 
 function requestRemoveFromHome(friend, trigger) {
   if (!friend) return;
-  if (typeof friend.balance === "number") {
-    const note =
-      friend.balance === 0
-        ? `${friend.name} has active unsettled entries (net ₹0)`
-        : `${friend.name} has an active balance of ${formatMoney(friend.balance)}`;
+  if (typeof friend.balance === "number" && friend.balance !== 0) {
     openConfirmModal({
       title: `Hide ${friend.name} from Home?`,
-      message: `${note}. They will stay in your Friends tab and their history will stay saved.`,
+      message: `${friend.name} has an active balance of ${formatMoney(friend.balance)}. They will stay in your Friends tab and their history will stay saved.`,
       confirmLabel: "Remove from Home",
       onConfirm: async () => {
         await setFriendOnHome(friend, false);
