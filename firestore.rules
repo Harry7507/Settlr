@@ -73,6 +73,22 @@ rules_version = '2';
 //   - timestamp: int (required)
 //   - updatedAt: int (required)
 //
+// Collection: users/{userId}/notifications/{notifId}
+// Document ID: notification ID
+// Fields:
+//   - id: string (required, immutable, == notifId, 1..128 chars)
+//   - recipientUid: string (required, immutable, == userId)
+//   - actorUid: string (required, immutable, 1..128 chars, != userId, == request.auth.uid on create)
+//   - actorName: string (required, immutable, 1..60 chars)
+//   - actorUsername: string | null (required, immutable, <= 30 chars)
+//   - type: string (required, immutable, 'request_received' | 'request_accepted' | 'request_declined' | 'unlinked' | 'tx_added' | 'tx_updated' | 'tx_deleted' | 'settled')
+//   - direction: string | null (required, immutable, null | 'receive' | 'give')
+//   - amount: number | null (required, immutable, null or > 0)
+//   - note: string (required, immutable, <= 200 chars)
+//   - linkId: string | null (required, immutable, <= 260 chars)
+//   - read: bool (required, false on create)
+//   - timestamp: int (required, immutable)
+//
 // Collection: links/{linkId}
 // Document ID: canonical sorted pair `${users[0]}_${users[1]}` where users[0] < users[1]
 // Fields:
@@ -315,6 +331,32 @@ service cloud.firestore {
              );
     }
 
+    function isValidNotification(data, userId, notifId) {
+      return hasExactFields([
+               'id', 'recipientUid', 'actorUid', 'actorName', 'actorUsername',
+               'type', 'direction', 'amount', 'note', 'linkId', 'read', 'timestamp'
+             ]) &&
+             isNonEmptyString(data.id, 1, 128) &&
+             data.id == notifId &&
+             data.recipientUid is string &&
+             data.recipientUid == userId &&
+             isNonEmptyString(data.actorUid, 1, 128) &&
+             data.actorUid != userId &&
+             isNonEmptyString(data.actorName, 1, 60) &&
+             isNullableString(data.actorUsername, 30) &&
+             data.type is string &&
+             data.type in [
+               'request_received', 'request_accepted', 'request_declined',
+               'unlinked', 'tx_added', 'tx_updated', 'tx_deleted', 'settled'
+             ] &&
+             (data.direction == null || (data.direction is string && data.direction in ['receive', 'give'])) &&
+             (data.amount == null || (data.amount is number && data.amount > 0)) &&
+             isBoundedString(data.note, 200) &&
+             isNullableString(data.linkId, 260) &&
+             data.read is bool &&
+             data.timestamp is int;
+    }
+
     function isValidLink(data, linkId) {
       return hasExactFields([
                'users', 'profiles', 'requestedBy', 'status', 'createdAt', 'updatedAt'
@@ -432,6 +474,23 @@ service cloud.firestore {
         allow update: if (isOwner(userId) || isAdmin()) &&
                          isValidPrivateEntry(request.resource.data, entryId) &&
                          areImmutableFieldsUnchanged(['id']);
+      }
+
+      // 5b. In-app notifications for this user
+      match /notifications/{notifId} {
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create: if isAuthenticated() &&
+                         request.auth.uid != userId &&
+                         request.resource.data.actorUid == request.auth.uid &&
+                         request.resource.data.read == false &&
+                         isValidNotification(request.resource.data, userId, notifId);
+        allow update: if (isOwner(userId) || isAdmin()) &&
+                         isValidNotification(request.resource.data, userId, notifId) &&
+                         areImmutableFieldsUnchanged([
+                           'id', 'recipientUid', 'actorUid', 'actorName',
+                           'actorUsername', 'type', 'direction', 'amount',
+                           'note', 'linkId', 'timestamp'
+                         ]);
       }
     }
 

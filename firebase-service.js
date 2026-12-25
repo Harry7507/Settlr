@@ -941,3 +941,71 @@ export async function clearLinkTransactions(linkId) {
   snap.forEach((docSnap) => batch.delete(docSnap.ref));
   await batch.commit();
 }
+
+export function subscribeUserNotifications(uid, onUpdate, onError) {
+  return onSnapshot(
+    collection(db, "users", uid, "notifications"),
+    (snapshot) => {
+      const items = [];
+      snapshot.forEach((docSnap) => items.push(docSnap.data()));
+      items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      onUpdate(items);
+    },
+    onError
+  );
+}
+
+export async function createUserNotification(recipientUid, payload) {
+  if (!recipientUid || !payload?.id || !payload?.actorUid) return;
+  if (recipientUid === payload.actorUid) return;
+  const notifDoc = {
+    id: String(payload.id).slice(0, 128),
+    recipientUid,
+    actorUid: String(payload.actorUid).slice(0, 128),
+    actorName: String(payload.actorName || "Friend").trim().slice(0, 60) || "Friend",
+    actorUsername: payload.actorUsername ? String(payload.actorUsername).slice(0, 30) : null,
+    type: String(payload.type || "tx_added"),
+    direction:
+      payload.direction === "receive" || payload.direction === "give"
+        ? payload.direction
+        : null,
+    amount:
+      typeof payload.amount === "number" && Number.isFinite(payload.amount) && payload.amount > 0
+        ? payload.amount
+        : null,
+    note: String(payload.note || "").trim().slice(0, 200),
+    linkId: payload.linkId ? String(payload.linkId).slice(0, 260) : null,
+    read: false,
+    timestamp: Number.isInteger(payload.timestamp) ? payload.timestamp : Date.now(),
+  };
+  await setDoc(doc(db, "users", recipientUid, "notifications", notifDoc.id), notifDoc);
+}
+
+export async function markNotificationRead(uid, notifId) {
+  if (!uid || !notifId) return;
+  await updateDoc(doc(db, "users", uid, "notifications", notifId), { read: true });
+}
+
+export async function markAllNotificationsRead(uid, notifIds) {
+  if (!uid || !notifIds?.length) return;
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < notifIds.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    notifIds.slice(i, i + CHUNK_SIZE).forEach((id) => {
+      batch.update(doc(db, "users", uid, "notifications", id), { read: true });
+    });
+    await batch.commit();
+  }
+}
+
+export async function clearUserNotifications(uid, notifIds) {
+  if (!uid || !notifIds?.length) return;
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < notifIds.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    notifIds.slice(i, i + CHUNK_SIZE).forEach((id) => {
+      batch.delete(doc(db, "users", uid, "notifications", id));
+    });
+    await batch.commit();
+  }
+}

@@ -38,6 +38,11 @@ import {
   updateLinkTransactionDoc,
   deleteLinkTransactionDoc,
   clearLinkTransactions,
+  subscribeUserNotifications,
+  createUserNotification,
+  markNotificationRead,
+  markAllNotificationsRead,
+  clearUserNotifications,
   FIREBASE_INFO,
   DEFAULT_APP_CONFIG,
   subscribeUserProfile,
@@ -60,6 +65,9 @@ const STORAGE_KEY_THEME_MODE = "settlr-theme-mode";
 const STORAGE_KEY_OLED = "settlr-oled";
 const STORAGE_KEY_DENSITY = "settlr-density";
 const STORAGE_KEY_PRIVACY = "settlr-privacy";
+const STORAGE_KEY_OS_NOTIFS = "settlr-os-notifs";
+const STORAGE_KEY_NOTIF_SEEN_PREFIX = "settlr-notif-seen-";
+const STORAGE_KEY_NOTIF_READ_PREFIX = "settlr-notif-read-";
 const STORAGE_KEY_QUICK_AMOUNTS = "settlr-quick-amounts";
 const STORAGE_KEY_QUICK_NOTES = "settlr-quick-notes";
 const STORAGE_KEY_IMPORT_DISMISSED = "settlr-import-dismissed-uid";
@@ -128,11 +136,15 @@ const pageThemeModeGroup = document.querySelector("#page-theme-mode-group");
 const pageOledToggle = document.querySelector("#page-oled-toggle");
 const pageDensityGroup = document.querySelector("#page-density-group");
 const pagePrivacyToggle = document.querySelector("#page-privacy-toggle");
+const pageNotificationsToggle = document.querySelector("#page-notifications-toggle");
+const pageNotificationsStatus = document.querySelector("#page-notifications-status");
 const profileImportLocalSection = document.querySelector("#profile-import-local-section");
 const profileImportLocalSummary = document.querySelector("#profile-import-local-summary");
 const profileImportLocalBtn = document.querySelector("#profile-import-local-btn");
 const pageSettingsAdminSection = document.querySelector("#page-settings-admin-section");
 
+const notifTrigger = document.querySelector("#notif-trigger");
+const notifBadge = document.querySelector("#notif-badge");
 const accountTrigger = document.querySelector("#account-trigger");
 const accountPillAvatar = document.querySelector("#account-pill-avatar");
 const accountPillLabel = document.querySelector("#account-pill-label");
@@ -363,6 +375,25 @@ const rowActionSubtitle = document.querySelector("#row-action-subtitle");
 const rowActionEdit = document.querySelector("#row-action-edit");
 const rowActionDelete = document.querySelector("#row-action-delete");
 
+// Notifications / Activity Modal & Live Toast
+const notificationsBackdrop = document.querySelector("#notifications-backdrop");
+const notificationsClose = document.querySelector("#notifications-close");
+const notificationsTitle = document.querySelector("#notifications-title");
+const notificationsSubtitle = document.querySelector("#notifications-subtitle");
+const notifEnableBar = document.querySelector("#notif-enable-bar");
+const notifEnableBtn = document.querySelector("#notif-enable-btn");
+const notifSummaryChips = document.querySelector("#notif-summary-chips");
+const notifList = document.querySelector("#notif-list");
+const notificationsEmpty = document.querySelector("#notifications-empty");
+const notificationsClearBtn = document.querySelector("#notifications-clear-btn");
+const notificationsDoneBtn = document.querySelector("#notifications-done-btn");
+const liveNotifToast = document.querySelector("#live-notif-toast");
+const liveNotifToastBtn = document.querySelector("#live-notif-toast-btn");
+const liveNotifDot = document.querySelector("#live-notif-dot");
+const liveNotifTitle = document.querySelector("#live-notif-title");
+const liveNotifSub = document.querySelector("#live-notif-sub");
+const liveNotifClose = document.querySelector("#live-notif-close");
+
 // Local Storage State (used when signed out)
 let localPeople = loadLocalPeople();
 let localDirectory = loadLocalDirectory();
@@ -377,11 +408,26 @@ let adminActiveTab = "overview";
 let cloudFriends = [];
 let cloudPrivateEntries = [];
 let cloudLinks = [];
+let cloudNotifications = [];
 let cloudFriendsLoaded = false;
 let cloudPrivateLoaded = false;
 let cloudLinksLoaded = false;
+let cloudNotificationsLoaded = false;
+let cloudNotificationsFallbackMode = false;
 let importPromptOfferedForUid = null;
 let importPromptTimer = null;
+let awaySummaryOfferedForUid = null;
+let awaySummaryTimer = null;
+let swRegistrationRef = null;
+let liveToastTimer = null;
+let activeToastNotif = null;
+let lastAppHiddenAt = 0;
+let osNotifsEnabled = localStorage.getItem(STORAGE_KEY_OS_NOTIFS) === "true";
+const knownNotifIds = new Set();
+const announcedLiveNotifIds = new Set();
+const baselineFallbackLinkKeys = new Set();
+const baselineFallbackTxKeys = new Set();
+let fallbackBaselinesReady = false;
 const cloudLinkTxMap = new Map();
 const cloudLinkUnsubs = new Map();
 let cloudUnsubs = [];
@@ -1059,6 +1105,12 @@ const rowActionModal = registerModal({
     rowActionEdit && !rowActionEdit.hidden ? rowActionEdit : rowActionDelete,
 });
 
+const notificationsModal = registerModal({
+  backdrop: notificationsBackdrop,
+  closeButtons: [notificationsClose],
+  focusOnOpen: () => notificationsDoneBtn || notificationsClose,
+});
+
 function closeActiveSwipe() {
   activeSwipeState?.setOpen(false);
 }
@@ -1176,8 +1228,75 @@ function applyAppearance({ animatePills = false } = {}) {
   });
 
   pagePrivacyToggle?.setAttribute("aria-checked", String(privacyMode));
+  syncNotificationsToggleUI();
   syncAllSegmentedPills(animatePills);
 }
+
+function syncNotificationsToggleUI() {
+  const supported = typeof window !== "undefined" && "Notification" in window;
+  const permission = supported ? Notification.permission : "unsupported";
+  const isEffectiveOn = supported && osNotifsEnabled && permission === "granted";
+
+  pageNotificationsToggle?.setAttribute("aria-checked", String(isEffectiveOn));
+
+  if (notifEnableBar) {
+    notifEnableBar.hidden = !isCloudMode() || !supported || permission !== "default" || osNotifsEnabled;
+  }
+
+  if (pageNotificationsStatus) {
+    if (!supported) {
+      pageNotificationsStatus.className = "field-hint";
+      pageNotificationsStatus.textContent = "Not supported in this browser";
+      pageNotificationsStatus.hidden = false;
+    } else if (permission === "denied") {
+      pageNotificationsStatus.className = "field-hint";
+      pageNotificationsStatus.textContent = "Blocked in browser settings";
+      pageNotificationsStatus.hidden = false;
+    } else {
+      pageNotificationsStatus.hidden = true;
+    }
+  }
+}
+
+async function enableOsNotificationsFromTap() {
+  if (!("Notification" in window)) {
+    syncNotificationsToggleUI();
+    return;
+  }
+  if (Notification.permission === "granted") {
+    osNotifsEnabled = !osNotifsEnabled;
+    localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
+    syncNotificationsToggleUI();
+    return;
+  }
+  if (Notification.permission === "denied") {
+    osNotifsEnabled = false;
+    localStorage.setItem(STORAGE_KEY_OS_NOTIFS, "false");
+    syncNotificationsToggleUI();
+    return;
+  }
+  try {
+    const result = await Notification.requestPermission();
+    osNotifsEnabled = result === "granted";
+    localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
+  } catch {
+    osNotifsEnabled = false;
+  }
+  syncNotificationsToggleUI();
+}
+
+pageNotificationsToggle?.addEventListener("click", enableOsNotificationsFromTap);
+notifEnableBtn?.addEventListener("click", async () => {
+  if (!("Notification" in window)) return;
+  try {
+    const result = await Notification.requestPermission();
+    osNotifsEnabled = result === "granted";
+    localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
+  } catch {
+    osNotifsEnabled = false;
+  }
+  syncNotificationsToggleUI();
+});
 
 pageThemeModeGroup?.addEventListener("click", (event) => {
   const btn = event.target.closest("[data-theme-mode]");
@@ -1387,6 +1506,11 @@ function updateAuthUI() {
   if (mobileFriendsBadge) {
     mobileFriendsBadge.hidden = incomingCount === 0;
   }
+
+  if (notifTrigger) {
+    notifTrigger.hidden = !signedIn;
+  }
+  updateNotificationsUI();
 }
 
 function setAuthMode(mode) {
@@ -2168,17 +2292,565 @@ function teardownCloudSubscriptions() {
   cloudFriends = [];
   cloudPrivateEntries = [];
   cloudLinks = [];
+  cloudNotifications = [];
   cloudFriendsLoaded = false;
   cloudPrivateLoaded = false;
   cloudLinksLoaded = false;
+  cloudNotificationsLoaded = false;
+  cloudNotificationsFallbackMode = false;
+  knownNotifIds.clear();
+  announcedLiveNotifIds.clear();
+  baselineFallbackLinkKeys.clear();
+  baselineFallbackTxKeys.clear();
+  fallbackBaselinesReady = false;
   importPromptOfferedForUid = null;
+  awaySummaryOfferedForUid = null;
   if (importPromptTimer) {
     clearTimeout(importPromptTimer);
     importPromptTimer = null;
   }
+  if (awaySummaryTimer) {
+    clearTimeout(awaySummaryTimer);
+    awaySummaryTimer = null;
+  }
+  hideLiveNotifToast();
   adminRecord = null;
   adminSnapshot = null;
 }
+
+// ===============================================================
+// Live Alerts & While-You-Were-Away Catch-Up Summary
+// ===============================================================
+
+function getNotifSeenAt(uid) {
+  if (!uid) return 0;
+  const raw = localStorage.getItem(`${STORAGE_KEY_NOTIF_SEEN_PREFIX}${uid}`);
+  const parsed = Number.parseInt(raw || "", 10);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function setNotifSeenAt(uid, ts = Date.now()) {
+  if (!uid) return;
+  localStorage.setItem(`${STORAGE_KEY_NOTIF_SEEN_PREFIX}${uid}`, String(ts));
+}
+
+function getLocalReadNotifIds(uid) {
+  if (!uid) return new Set();
+  try {
+    const raw = JSON.parse(localStorage.getItem(`${STORAGE_KEY_NOTIF_READ_PREFIX}${uid}`) || "[]");
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function addLocalReadNotifIds(uid, ids) {
+  if (!uid || !ids?.length) return;
+  const existing = getLocalReadNotifIds(uid);
+  ids.forEach((id) => existing.add(id));
+  const trimmed = [...existing].slice(-250);
+  localStorage.setItem(`${STORAGE_KEY_NOTIF_READ_PREFIX}${uid}`, JSON.stringify(trimmed));
+}
+
+function buildFallbackNotifications() {
+  if (!isCloudMode() || !currentUserProfile?.uid) return [];
+  const uid = currentUserProfile.uid;
+  const seenAt = getNotifSeenAt(uid);
+  const readSet = getLocalReadNotifIds(uid);
+  const items = [];
+
+  cloudLinks.forEach((link) => {
+    const otherUid = link.users?.find((u) => u !== uid);
+    const otherProfile = otherUid ? link.profiles?.[otherUid] || {} : {};
+    if (link.status === "pending" && link.requestedBy !== uid) {
+      const id = `link-req-${link.id}-${link.createdAt || 0}`;
+      items.push({
+        id,
+        recipientUid: uid,
+        actorUid: otherUid || "",
+        actorName: otherProfile.name || otherProfile.username || "Friend",
+        actorUsername: otherProfile.username || null,
+        type: "request_received",
+        direction: null,
+        amount: null,
+        note: "",
+        linkId: link.id,
+        read: readSet.has(id),
+        timestamp: link.createdAt || link.updatedAt || Date.now(),
+        synthetic: true,
+      });
+    } else if (link.status === "accepted" && link.requestedBy === uid) {
+      const ts = link.updatedAt || link.createdAt || 0;
+      if (seenAt && ts <= seenAt && !readSet.has(`link-acc-${link.id}-${ts}`)) {
+        // Still allow unread if unseen before
+      }
+      if (!seenAt || ts > seenAt || readSet.has(`link-acc-${link.id}-${ts}`)) {
+        const id = `link-acc-${link.id}-${ts}`;
+        items.push({
+          id,
+          recipientUid: uid,
+          actorUid: otherUid || "",
+          actorName: otherProfile.name || otherProfile.username || "Friend",
+          actorUsername: otherProfile.username || null,
+          type: "request_accepted",
+          direction: null,
+          amount: null,
+          note: "",
+          linkId: link.id,
+          read: readSet.has(id) || (seenAt > 0 && ts <= seenAt),
+          timestamp: ts,
+          synthetic: true,
+        });
+      }
+    }
+  });
+
+  cloudLinks
+    .filter((l) => l.status === "accepted")
+    .forEach((link) => {
+      const otherUid = link.users?.find((u) => u !== uid);
+      const otherProfile = otherUid ? link.profiles?.[otherUid] || {} : {};
+      const txs = cloudLinkTxMap.get(link.id) || [];
+      txs.forEach((tx) => {
+        if (!tx.createdBy || tx.createdBy === uid) return;
+        const ts = tx.timestamp || tx.updatedAt || 0;
+        const id = `tx-${link.id}-${tx.id}`;
+        const isSettled = tx.type === "settled";
+        items.push({
+          id,
+          recipientUid: uid,
+          actorUid: tx.createdBy,
+          actorName: otherProfile.name || otherProfile.username || "Friend",
+          actorUsername: otherProfile.username || null,
+          type: isSettled ? "settled" : "tx_added",
+          direction: isSettled ? null : tx.creditorId === uid ? "give" : "receive",
+          amount: isSettled ? null : tx.amount,
+          note: tx.note || "",
+          linkId: link.id,
+          read: readSet.has(id) || (seenAt > 0 && ts <= seenAt),
+          timestamp: ts,
+          synthetic: true,
+        });
+      });
+    });
+
+  return items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 60);
+}
+
+function getActiveNotifications() {
+  if (!isCloudMode() || !currentUserProfile?.uid) return [];
+  if (cloudNotificationsFallbackMode) {
+    return buildFallbackNotifications();
+  }
+
+  const uid = currentUserProfile.uid;
+  const readSet = getLocalReadNotifIds(uid);
+  const items = cloudNotifications.map((n) => ({
+    ...n,
+    read: Boolean(n.read) || readSet.has(n.id),
+  }));
+
+  const existingReqLinks = new Set(
+    items.filter((n) => n.type === "request_received" && n.linkId).map((n) => n.linkId)
+  );
+  getIncomingLinkRequests().forEach((link) => {
+    if (existingReqLinks.has(link.id)) return;
+    const otherUid = link.users?.find((u) => u !== uid);
+    const otherProfile = otherUid ? link.profiles?.[otherUid] || {} : {};
+    const id = `link-req-${link.id}`;
+    items.push({
+      id,
+      recipientUid: uid,
+      actorUid: otherUid || "",
+      actorName: otherProfile.name || otherProfile.username || "Friend",
+      actorUsername: otherProfile.username || null,
+      type: "request_received",
+      direction: null,
+      amount: null,
+      note: "",
+      linkId: link.id,
+      read: readSet.has(id),
+      timestamp: link.createdAt || link.updatedAt || Date.now(),
+      synthetic: true,
+    });
+  });
+
+  return items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+}
+
+function describeNotification(notif) {
+  const actor = notif.actorName || (notif.actorUsername ? `@${notif.actorUsername}` : "Someone");
+  const amt =
+    typeof notif.amount === "number" && notif.amount > 0
+      ? formatMoney(notif.amount, { signed: false })
+      : "";
+  const timeText = notif.timestamp ? formatTimestamp(notif.timestamp) : "";
+  const notePart = notif.note ? notif.note.trim() : "";
+  const subtitle = [notePart, timeText].filter(Boolean).join(" · ") || "Just now";
+
+  switch (notif.type) {
+    case "request_received":
+      return { title: `${actor} sent a link request`, subtitle, amountText: "Request", tone: "accent" };
+    case "request_accepted":
+      return { title: `${actor} accepted your request`, subtitle, amountText: "Linked", tone: "teal" };
+    case "request_declined":
+      return { title: `${actor} declined your request`, subtitle, amountText: "Declined", tone: "coral" };
+    case "unlinked":
+      return { title: `${actor} unlinked ledgers`, subtitle, amountText: "Unlinked", tone: "coral" };
+    case "tx_added":
+      if (notif.direction === "give") {
+        return {
+          title: `${actor} added ${amt ? `−${amt}` : "an entry"}`,
+          subtitle,
+          amountText: amt ? formatMoney(-notif.amount) : "",
+          tone: "coral",
+        };
+      }
+      return {
+        title: `${actor} added ${amt ? `+${amt}` : "an entry"}`,
+        subtitle,
+        amountText: amt ? formatMoney(notif.amount) : "",
+        tone: "teal",
+      };
+    case "tx_updated":
+      return {
+        title: `${actor} updated an entry`,
+        subtitle,
+        amountText: amt
+          ? formatMoney(notif.direction === "give" ? -notif.amount : notif.amount)
+          : "",
+        tone: "accent",
+      };
+    case "tx_deleted":
+      return {
+        title: `${actor} deleted an entry`,
+        subtitle,
+        amountText: amt
+          ? formatMoney(notif.direction === "give" ? -notif.amount : notif.amount)
+          : "",
+        tone: "coral",
+      };
+    case "settled":
+      return { title: `${actor} marked as Settled`, subtitle, amountText: "Settled", tone: "teal" };
+    default:
+      return { title: `${actor} updated your ledger`, subtitle, amountText: "", tone: "accent" };
+  }
+}
+
+function showBrowserNotification(notif) {
+  if (!osNotifsEnabled || !("Notification" in window) || Notification.permission !== "granted") {
+    return;
+  }
+  const { title, subtitle } = describeNotification(notif);
+  const options = {
+    body: subtitle,
+    icon: "assets/icon-192.png",
+    badge: "assets/icon-192.png",
+    tag: `settlr-${notif.id}`,
+    renotify: true,
+  };
+  if (swRegistrationRef && typeof swRegistrationRef.showNotification === "function") {
+    swRegistrationRef.showNotification(title, options).catch(() => {});
+  } else {
+    try {
+      const n = new Notification(title, options);
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function hideLiveNotifToast() {
+  if (liveToastTimer) {
+    clearTimeout(liveToastTimer);
+    liveToastTimer = null;
+  }
+  activeToastNotif = null;
+  if (!liveNotifToast) return;
+  liveNotifToast.classList.remove("is-visible");
+  window.setTimeout(() => {
+    if (!liveNotifToast.classList.contains("is-visible")) {
+      liveNotifToast.hidden = true;
+    }
+  }, 290);
+}
+
+function showLiveNotifToast(notif) {
+  if (!liveNotifToast || !liveNotifTitle || !liveNotifSub) return;
+  const { title, subtitle, tone } = describeNotification(notif);
+  activeToastNotif = notif;
+  liveNotifTitle.textContent = title;
+  liveNotifSub.textContent = subtitle;
+  liveNotifDot?.classList.remove("live-notif-dot--teal", "live-notif-dot--coral");
+  if (tone === "teal") liveNotifDot?.classList.add("live-notif-dot--teal");
+  else if (tone === "coral") liveNotifDot?.classList.add("live-notif-dot--coral");
+
+  liveNotifToast.hidden = false;
+  void liveNotifToast.offsetWidth;
+  liveNotifToast.classList.add("is-visible");
+
+  if (liveToastTimer) clearTimeout(liveToastTimer);
+  liveToastTimer = setTimeout(hideLiveNotifToast, 4600);
+}
+
+function announceLiveNotification(notif) {
+  if (!notif || announcedLiveNotifIds.has(notif.id)) return;
+  announcedLiveNotifIds.add(notif.id);
+  showLiveNotifToast(notif);
+  showBrowserNotification(notif);
+}
+
+async function markSingleNotificationRead(notif) {
+  if (!isCloudMode() || !currentUserProfile?.uid || !notif) return;
+  const uid = currentUserProfile.uid;
+  addLocalReadNotifIds(uid, [notif.id]);
+  setNotifSeenAt(uid, Date.now());
+  if (!notif.synthetic && !cloudNotificationsFallbackMode) {
+    await markNotificationRead(uid, notif.id).catch(() => {});
+  }
+  updateNotificationsUI();
+}
+
+async function markDisplayedNotificationsRead(items) {
+  if (!isCloudMode() || !currentUserProfile?.uid) return;
+  const uid = currentUserProfile.uid;
+  const unread = (items || getActiveNotifications()).filter((n) => !n.read);
+  if (unread.length === 0) {
+    setNotifSeenAt(uid, Date.now());
+    return;
+  }
+  addLocalReadNotifIds(uid, unread.map((n) => n.id));
+  setNotifSeenAt(uid, Date.now());
+  const cloudIds = unread.filter((n) => !n.synthetic).map((n) => n.id);
+  if (cloudIds.length > 0 && !cloudNotificationsFallbackMode) {
+    await markAllNotificationsRead(uid, cloudIds).catch(() => {});
+  }
+  updateNotificationsUI();
+}
+
+function handleNotificationNavigation(notif) {
+  if (!notif) return;
+  markSingleNotificationRead(notif);
+  notificationsModal.close();
+
+  if (notif.type === "request_received" || notif.type === "request_declined" || notif.type === "unlinked") {
+    setActiveView("friends");
+    return;
+  }
+  if (notif.type === "tx_deleted") {
+    setActiveView("history");
+    return;
+  }
+  const friend =
+    getAllFriends().find(
+      (f) => (notif.linkId && f.linkId === notif.linkId) || (notif.actorUid && f.linkedUid === notif.actorUid)
+    ) || null;
+  if (friend) {
+    setActiveView("home");
+    openPersonHistoryModal(friend.id);
+  } else {
+    setActiveView("history");
+  }
+}
+
+function renderNotificationsList({ awaySummary = false } = {}) {
+  if (!notifList || !notificationsEmpty) return;
+  const all = getActiveNotifications();
+  const unread = all.filter((n) => !n.read);
+  const displayItems = awaySummary && unread.length > 0 ? unread : all;
+
+  if (notificationsTitle) {
+    notificationsTitle.textContent = awaySummary && unread.length > 0 ? "While you were away" : "Activity";
+  }
+  if (notificationsSubtitle) {
+    if (unread.length > 0) {
+      notificationsSubtitle.textContent = `${unread.length} unread ${unread.length === 1 ? "update" : "updates"}`;
+      notificationsSubtitle.hidden = false;
+    } else {
+      notificationsSubtitle.hidden = true;
+    }
+  }
+  if (notificationsDoneBtn) {
+    notificationsDoneBtn.textContent = unread.length > 0 ? "Got it" : "Done";
+  }
+  if (notificationsClearBtn) {
+    notificationsClearBtn.hidden = all.length === 0 || cloudNotificationsFallbackMode || awaySummary;
+  }
+
+  if (notifSummaryChips) {
+    const counts = {
+      requests: unread.filter((n) => n.type === "request_received").length,
+      accepted: unread.filter((n) => n.type === "request_accepted").length,
+      declined: unread.filter((n) => n.type === "request_declined" || n.type === "unlinked").length,
+      entries: unread.filter((n) => n.type === "tx_added" || n.type === "tx_updated" || n.type === "tx_deleted").length,
+      settled: unread.filter((n) => n.type === "settled").length,
+    };
+    const chips = [];
+    if (counts.requests) chips.push({ text: `${counts.requests} request${counts.requests > 1 ? "s" : ""}`, cls: "" });
+    if (counts.accepted) chips.push({ text: `${counts.accepted} accepted`, cls: "notif-summary-chip--teal" });
+    if (counts.declined) chips.push({ text: `${counts.declined} declined`, cls: "notif-summary-chip--coral" });
+    if (counts.entries) chips.push({ text: `${counts.entries} ${counts.entries > 1 ? "entries" : "entry"}`, cls: "notif-summary-chip--teal" });
+    if (counts.settled) chips.push({ text: `${counts.settled} settled`, cls: "notif-summary-chip--teal" });
+
+    notifSummaryChips.innerHTML = "";
+    chips.forEach((c) => {
+      const span = document.createElement("span");
+      span.className = `notif-summary-chip ${c.cls}`.trim();
+      span.textContent = c.text;
+      notifSummaryChips.appendChild(span);
+    });
+    notifSummaryChips.hidden = chips.length === 0;
+  }
+
+  notifList.innerHTML = "";
+  displayItems.forEach((notif) => {
+    const { title, subtitle, amountText, tone } = describeNotification(notif);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `notif-row${notif.read ? "" : " notif-row--unread"}`;
+
+    const left = document.createElement("div");
+    left.className = "notif-row-left";
+    const dot = document.createElement("span");
+    dot.className = `notif-row-dot${notif.read ? " notif-row-dot--read" : ""}`;
+    dot.setAttribute("aria-hidden", "true");
+    const meta = document.createElement("div");
+    meta.className = "notif-row-meta";
+    const titleEl = document.createElement("span");
+    titleEl.className = "notif-row-title";
+    titleEl.textContent = title;
+    const subEl = document.createElement("span");
+    subEl.className = "notif-row-sub";
+    subEl.textContent = subtitle;
+    meta.append(titleEl, subEl);
+    left.append(dot, meta);
+
+    btn.appendChild(left);
+
+    if (amountText) {
+      const amtEl = document.createElement("span");
+      amtEl.className = "notif-row-amount";
+      if (tone === "teal") amtEl.classList.add("notif-row-amount--receive");
+      else if (tone === "coral") amtEl.classList.add("notif-row-amount--give");
+      amtEl.textContent = amountText;
+      btn.appendChild(amtEl);
+    }
+
+    btn.addEventListener("click", () => handleNotificationNavigation(notif));
+    notifList.appendChild(btn);
+  });
+
+  notificationsEmpty.hidden = displayItems.length > 0;
+}
+
+function updateNotificationsUI() {
+  const all = getActiveNotifications();
+  const unreadCount = all.filter((n) => !n.read).length;
+  if (notifBadge) {
+    notifBadge.hidden = !isCloudMode() || unreadCount === 0;
+    notifBadge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+  }
+  syncNotificationsToggleUI();
+  if (notificationsBackdrop && !notificationsBackdrop.hidden) {
+    renderNotificationsList();
+  }
+}
+
+function openNotificationsModal({ awaySummary = false, trigger = null } = {}) {
+  if (!isCloudMode() || !notificationsBackdrop) return;
+  hideLiveNotifToast();
+  renderNotificationsList({ awaySummary });
+  notificationsModal.open(trigger);
+}
+
+function maybeOpenAwaySummary() {
+  if (!isCloudMode() || !currentUserProfile?.uid) return;
+  if (!cloudNotificationsLoaded || !cloudFriendsLoaded || !cloudLinksLoaded) return;
+  const uid = currentUserProfile.uid;
+  if (awaySummaryOfferedForUid === uid) return;
+  if (importLocalBackdrop?.classList.contains("is-open") || importPromptTimer) return;
+  if (notificationsBackdrop && !notificationsBackdrop.hidden) return;
+
+  if (awaySummaryTimer) clearTimeout(awaySummaryTimer);
+  awaySummaryTimer = setTimeout(() => {
+    awaySummaryTimer = null;
+    if (!isCloudMode() || currentUserProfile?.uid !== uid) return;
+    if (awaySummaryOfferedForUid === uid) return;
+    if (importLocalBackdrop?.classList.contains("is-open") || importPromptTimer) return;
+    awaySummaryOfferedForUid = uid;
+
+    const unread = getActiveNotifications().filter((n) => !n.read);
+    if (unread.length > 0) {
+      openNotificationsModal({ awaySummary: true });
+    } else {
+      setNotifSeenAt(uid, Date.now());
+    }
+  }, 600);
+}
+
+function notifyUserAction(recipientUid, payload) {
+  if (!isCloudMode() || !currentUserProfile?.uid || !recipientUid) return;
+  if (recipientUid === currentUserProfile.uid) return;
+  createUserNotification(recipientUid, {
+    id: createId(),
+    actorUid: currentUserProfile.uid,
+    actorName: currentUserProfile.name || "Friend",
+    actorUsername: currentUserProfile.username || null,
+    timestamp: Date.now(),
+    ...payload,
+  }).catch(() => {});
+}
+
+notifTrigger?.addEventListener("click", () => {
+  openNotificationsModal({ awaySummary: false, trigger: notifTrigger });
+});
+
+notificationsDoneBtn?.addEventListener("click", async () => {
+  await markDisplayedNotificationsRead();
+  notificationsModal.close();
+});
+
+notificationsClearBtn?.addEventListener("click", async () => {
+  if (!isCloudMode() || !currentUserProfile?.uid) return;
+  const uid = currentUserProfile.uid;
+  const cloudIds = cloudNotifications.map((n) => n.id);
+  addLocalReadNotifIds(uid, getActiveNotifications().map((n) => n.id));
+  setNotifSeenAt(uid, Date.now());
+  if (cloudIds.length > 0 && !cloudNotificationsFallbackMode) {
+    await clearUserNotifications(uid, cloudIds).catch(() => {});
+  }
+  updateNotificationsUI();
+});
+
+liveNotifClose?.addEventListener("click", hideLiveNotifToast);
+liveNotifToastBtn?.addEventListener("click", () => {
+  const notif = activeToastNotif;
+  hideLiveNotifToast();
+  if (notif) handleNotificationNavigation(notif);
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!isCloudMode() || !currentUserProfile?.uid) return;
+  if (document.visibilityState === "hidden") {
+    lastAppHiddenAt = Date.now();
+    const unread = getActiveNotifications().filter((n) => !n.read);
+    if (unread.length === 0) {
+      setNotifSeenAt(currentUserProfile.uid, Date.now());
+    }
+  } else if (document.visibilityState === "visible") {
+    const awayDuration = lastAppHiddenAt ? Date.now() - lastAppHiddenAt : 0;
+    if (awayDuration > 15000 && notificationsBackdrop?.hidden) {
+      const unread = getActiveNotifications().filter((n) => !n.read);
+      if (unread.length > 0) {
+        openNotificationsModal({ awaySummary: true });
+      }
+    }
+  }
+});
 
 function hasLocalLedgerData() {
   return localDirectory.length > 0 || localPeople.length > 0 || localHistoryEntries.length > 0;
@@ -2277,6 +2949,7 @@ function dismissImportLocalModal() {
     localStorage.setItem(STORAGE_KEY_IMPORT_DISMISSED, currentUserProfile.uid);
   }
   importLocalModal.close();
+  maybeOpenAwaySummary();
 }
 
 function maybePromptLocalImport() {
@@ -2463,6 +3136,7 @@ async function performLocalLedgerImport() {
     importLocalModal.close();
     updateAuthUI();
     renderCurrentView();
+    maybeOpenAwaySummary();
   } catch (err) {
     showError(
       importLocalError,
@@ -2500,12 +3174,44 @@ function syncCloudLinkListeners() {
 
   acceptedLinks.forEach((link) => {
     if (!cloudLinkUnsubs.has(link.id)) {
+      let initializedLinkTx = false;
       const unsub = subscribeLinkTransactions(
         link.id,
         (txs) => {
           cloudLinkTxMap.set(link.id, txs);
+          if (!initializedLinkTx) {
+            txs.forEach((tx) => baselineFallbackTxKeys.add(`${link.id}:${tx.id}`));
+            initializedLinkTx = true;
+          } else if (cloudNotificationsFallbackMode) {
+            const uid = currentUserProfile?.uid;
+            const otherUid = link.users?.find((u) => u !== uid);
+            const otherProfile = otherUid ? link.profiles?.[otherUid] || {} : {};
+            txs.forEach((tx) => {
+              const key = `${link.id}:${tx.id}`;
+              if (!baselineFallbackTxKeys.has(key)) {
+                baselineFallbackTxKeys.add(key);
+                if (tx.createdBy && tx.createdBy !== uid) {
+                  const isSettled = tx.type === "settled";
+                  announceLiveNotification({
+                    id: `tx-${link.id}-${tx.id}`,
+                    actorUid: tx.createdBy,
+                    actorName: otherProfile.name || otherProfile.username || "Friend",
+                    actorUsername: otherProfile.username || null,
+                    type: isSettled ? "settled" : "tx_added",
+                    direction: isSettled ? null : tx.creditorId === uid ? "give" : "receive",
+                    amount: isSettled ? null : tx.amount,
+                    note: tx.note || "",
+                    linkId: link.id,
+                    timestamp: tx.timestamp || Date.now(),
+                    synthetic: true,
+                  });
+                }
+              }
+            });
+          }
           renderCurrentView();
           refreshOpenFriendModals();
+          updateNotificationsUI();
         },
         () => {}
       );
@@ -2569,38 +3275,127 @@ function startCloudSubscriptions(profile) {
   );
 
   cloudUnsubs.push(
-    subscribeUserFriends(profile.uid, (items) => {
-      cloudFriends = items;
-      cloudFriendsLoaded = true;
-      syncCloudLinkListeners();
-      updateAuthUI();
-      renderCurrentView();
-      refreshOpenFriendModals();
-      maybePromptLocalImport();
-    })
+    subscribeUserFriends(
+      profile.uid,
+      (items) => {
+        cloudFriends = items;
+        cloudFriendsLoaded = true;
+        syncCloudLinkListeners();
+        updateAuthUI();
+        renderCurrentView();
+        refreshOpenFriendModals();
+        maybePromptLocalImport();
+        maybeOpenAwaySummary();
+      },
+      () => {
+        cloudFriendsLoaded = true;
+      }
+    )
   );
 
   cloudUnsubs.push(
-    subscribePrivateEntries(profile.uid, (items) => {
-      cloudPrivateEntries = items;
-      cloudPrivateLoaded = true;
-      syncCloudLinkListeners();
-      renderCurrentView();
-      refreshOpenFriendModals();
-      maybePromptLocalImport();
-    })
+    subscribePrivateEntries(
+      profile.uid,
+      (items) => {
+        cloudPrivateEntries = items;
+        cloudPrivateLoaded = true;
+        syncCloudLinkListeners();
+        renderCurrentView();
+        refreshOpenFriendModals();
+        maybePromptLocalImport();
+      },
+      () => {
+        cloudPrivateLoaded = true;
+      }
+    )
   );
 
   cloudUnsubs.push(
-    subscribeUserLinks(profile.uid, (links) => {
-      cloudLinks = links;
-      cloudLinksLoaded = true;
-      syncCloudLinkListeners();
-      updateAuthUI();
-      renderCurrentView();
-      refreshOpenFriendModals();
-      maybePromptLocalImport();
-    })
+    subscribeUserLinks(
+      profile.uid,
+      (links) => {
+        const wasLoaded = cloudLinksLoaded;
+        cloudLinks = links;
+        cloudLinksLoaded = true;
+        if (!wasLoaded) {
+          links.forEach((l) => baselineFallbackLinkKeys.add(`${l.id}:${l.status}`));
+        } else if (cloudNotificationsFallbackMode) {
+          const uid = profile.uid;
+          links.forEach((l) => {
+            const key = `${l.id}:${l.status}`;
+            if (!baselineFallbackLinkKeys.has(key)) {
+              baselineFallbackLinkKeys.add(key);
+              const otherUid = l.users?.find((u) => u !== uid);
+              const otherProfile = otherUid ? l.profiles?.[otherUid] || {} : {};
+              if (l.status === "pending" && l.requestedBy !== uid) {
+                announceLiveNotification({
+                  id: `link-req-${l.id}-${l.createdAt || 0}`,
+                  actorUid: otherUid || "",
+                  actorName: otherProfile.name || otherProfile.username || "Friend",
+                  actorUsername: otherProfile.username || null,
+                  type: "request_received",
+                  linkId: l.id,
+                  timestamp: l.createdAt || Date.now(),
+                  synthetic: true,
+                });
+              } else if (l.status === "accepted" && l.requestedBy === uid) {
+                announceLiveNotification({
+                  id: `link-acc-${l.id}-${l.updatedAt || 0}`,
+                  actorUid: otherUid || "",
+                  actorName: otherProfile.name || otherProfile.username || "Friend",
+                  actorUsername: otherProfile.username || null,
+                  type: "request_accepted",
+                  linkId: l.id,
+                  timestamp: l.updatedAt || Date.now(),
+                  synthetic: true,
+                });
+              }
+            }
+          });
+        }
+        syncCloudLinkListeners();
+        updateAuthUI();
+        renderCurrentView();
+        refreshOpenFriendModals();
+        maybePromptLocalImport();
+        maybeOpenAwaySummary();
+      },
+      () => {
+        cloudLinksLoaded = true;
+      }
+    )
+  );
+
+  cloudUnsubs.push(
+    subscribeUserNotifications(
+      profile.uid,
+      (items) => {
+        const wasLoaded = cloudNotificationsLoaded;
+        cloudNotifications = items;
+        cloudNotificationsLoaded = true;
+        cloudNotificationsFallbackMode = false;
+        if (!wasLoaded) {
+          items.forEach((n) => knownNotifIds.add(n.id));
+        } else {
+          items.forEach((n) => {
+            if (!knownNotifIds.has(n.id)) {
+              knownNotifIds.add(n.id);
+              if (!n.read && n.actorUid !== profile.uid) {
+                announceLiveNotification(n);
+              }
+            }
+          });
+        }
+        updateNotificationsUI();
+        maybeOpenAwaySummary();
+      },
+      () => {
+        cloudNotificationsFallbackMode = true;
+        cloudNotificationsLoaded = true;
+        updateNotificationsUI();
+        maybeOpenAwaySummary();
+      }
+    )
   );
 }
 
@@ -2891,6 +3686,17 @@ addFriendForm?.addEventListener("submit", async (event) => {
           throw new Error("Friend linking is currently paused by the admin.");
         }
         linkObj = await createOrEnsureLink(currentUserProfile, resolvedUser);
+        if (
+          linkObj &&
+          linkObj.status === "pending" &&
+          linkObj.requestedBy === currentUserProfile.uid &&
+          (linkObj.createdAt || now) >= now - 8000
+        ) {
+          notifyUserAction(resolvedUser.uid, {
+            type: "request_received",
+            linkId: linkObj.id,
+          });
+        }
       }
 
       const friendId = resolvedUser ? resolvedUser.uid : createId();
@@ -3008,6 +3814,10 @@ function renderFriendsView() {
           ? cloudPrivateEntries.filter((e) => e.friendId === existingFriend.id)
           : [];
         await acceptLink(currentUserProfile, link.id, existingFriend || null, privateToMigrate);
+        notifyUserAction(otherUid, {
+          type: "request_accepted",
+          linkId: link.id,
+        });
       });
 
       const declineBtn = document.createElement("button");
@@ -3015,6 +3825,10 @@ function renderFriendsView() {
       declineBtn.className = "btn-coral-sm";
       declineBtn.textContent = "Decline";
       declineBtn.addEventListener("click", async () => {
+        notifyUserAction(otherUid, {
+          type: "request_declined",
+          linkId: link.id,
+        });
         await deleteLinkDoc(link.id);
       });
 
@@ -3259,6 +4073,17 @@ fsSendLinkBtn?.addEventListener("click", async () => {
     }
 
     const link = await createOrEnsureLink(currentUserProfile, found);
+    if (
+      link &&
+      link.status === "pending" &&
+      link.requestedBy === currentUserProfile.uid &&
+      (link.createdAt || Date.now()) >= Date.now() - 8000
+    ) {
+      notifyUserAction(found.uid, {
+        type: "request_received",
+        linkId: link.id,
+      });
+    }
     await updateUserFriendFields(currentUserProfile.uid, friend.id, {
       linkedUid: found.uid,
       linkId: link.id,
@@ -3281,7 +4106,16 @@ fsUnlinkBtn?.addEventListener("click", async () => {
   if (!friend || !friend.linkId) return;
 
   try {
-    await deleteLinkDoc(friend.linkId);
+    const wasAccepted = friend.linkStatus === "accepted";
+    const targetUid = friend.linkedUid;
+    const linkId = friend.linkId;
+    await deleteLinkDoc(linkId);
+    if (wasAccepted && targetUid) {
+      notifyUserAction(targetUid, {
+        type: "unlinked",
+        linkId,
+      });
+    }
     await updateUserFriendFields(currentUserProfile.uid, friend.id, {
       linkedUid: null,
       linkId: null,
@@ -3813,6 +4647,20 @@ txForm?.addEventListener("submit", async (event) => {
         amount: roundedAmount,
         note,
       });
+      const targetUid =
+        getAllFriends().find((f) => f.linkId === entry.linkId)?.linkedUid ||
+        cloudLinks.find((l) => l.id === entry.linkId)?.users?.find(
+          (u) => u !== currentUserProfile?.uid
+        );
+      if (targetUid) {
+        notifyUserAction(targetUid, {
+          type: "tx_updated",
+          direction: entry.type === "receive" ? "give" : "receive",
+          amount: roundedAmount,
+          note,
+          linkId: entry.linkId,
+        });
+      }
     } else if (entry.source === "private" && isCloudMode()) {
       await updatePrivateEntryDoc(currentUserProfile.uid, entry.id, {
         amount: roundedAmount,
@@ -3854,6 +4702,13 @@ txForm?.addEventListener("submit", async (event) => {
         createdBy: currentUserProfile.uid,
         timestamp: now,
         updatedAt: now,
+      });
+      notifyUserAction(friend.linkedUid, {
+        type: "tx_added",
+        direction: activeTx.mode === "receive" ? "give" : "receive",
+        amount: roundedAmount,
+        note,
+        linkId: friend.linkId,
       });
     } else {
       await savePrivateEntry(currentUserProfile.uid, {
@@ -3905,6 +4760,17 @@ async function settlePerson(friendId) {
         timestamp: now,
         updatedAt: now,
       });
+      const targetUid =
+        friend.linkedUid ||
+        cloudLinks.find((l) => l.id === friend.linkId)?.users?.find(
+          (u) => u !== currentUserProfile?.uid
+        );
+      if (targetUid) {
+        notifyUserAction(targetUid, {
+          type: "settled",
+          linkId: friend.linkId,
+        });
+      }
     } else {
       await savePrivateEntry(currentUserProfile.uid, {
         id: txId,
@@ -3938,6 +4804,23 @@ async function deleteHistoryEntry(entry) {
 
   if (entry.source === "link" && entry.linkId) {
     await deleteLinkTransactionDoc(entry.linkId, entry.id);
+    if (isCloudMode()) {
+      const targetUid =
+        getAllFriends().find((f) => f.linkId === entry.linkId)?.linkedUid ||
+        cloudLinks.find((l) => l.id === entry.linkId)?.users?.find(
+          (u) => u !== currentUserProfile?.uid
+        );
+      if (targetUid) {
+        notifyUserAction(targetUid, {
+          type: "tx_deleted",
+          direction:
+            entry.type === "receive" ? "give" : entry.type === "give" ? "receive" : null,
+          amount: typeof entry.amount === "number" ? entry.amount : null,
+          note: entry.note || "",
+          linkId: entry.linkId,
+        });
+      }
+    }
   } else if (entry.source === "private" && isCloudMode()) {
     await deletePrivateEntryDoc(currentUserProfile.uid, entry.id);
   } else {
@@ -5241,6 +6124,17 @@ function renderAdminUsersAndLinks() {
             try {
               const now = Date.now();
               const linkObj = await createOrEnsureLink(currentUserProfile, userObj);
+              if (
+                linkObj &&
+                linkObj.status === "pending" &&
+                linkObj.requestedBy === currentUserProfile.uid &&
+                (linkObj.createdAt || now) >= now - 8000
+              ) {
+                notifyUserAction(userObj.uid, {
+                  type: "request_received",
+                  linkId: linkObj.id,
+                });
+              }
               await saveUserFriend(currentUserProfile.uid, {
                 id: userObj.uid,
                 name: userObj.name,
@@ -5582,6 +6476,11 @@ updateMobileNavPill(false);
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((reg) => {
+        swRegistrationRef = reg;
+      })
+      .catch(() => {});
   });
 }

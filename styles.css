@@ -1780,8 +1780,309 @@ button.person-balance:active {
   justify-content: center;
 }
 
-.nav-badge[hidden] {
+.nav-badge[hidden],
+.notif-trigger[hidden],
+.notif-badge[hidden],
+.notif-enable-bar[hidden],
+.notif-summary-chips[hidden] {
   display: none;
+}
+
+.notif-trigger {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.notif-trigger:hover {
+  background-color: var(--bg-subtle);
+}
+
+.notif-trigger:active {
+  transform: scale(0.95);
+}
+
+.notif-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background-color: var(--brand-coral);
+  color: #ffffff;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px var(--bg-page);
+}
+
+.notif-modal-body {
+  max-height: min(62vh, 460px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.notif-enable-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--bg-page);
+}
+
+.notif-enable-text {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.notif-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.notif-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.notif-summary-chip--teal {
+  background-color: var(--teal-soft);
+  color: var(--brand-teal);
+}
+
+.notif-summary-chip--coral {
+  background-color: var(--coral-soft);
+  color: var(--brand-coral);
+}
+
+.notif-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.notif-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 8px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.notif-row:last-child {
+  border-bottom: none;
+}
+
+.notif-row:hover {
+  background-color: var(--bg-subtle);
+}
+
+.notif-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.notif-row-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--accent-fill);
+  flex-shrink: 0;
+}
+
+.notif-row-dot--read {
+  opacity: 0;
+}
+
+.notif-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notif-row-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.notif-row-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notif-row-amount {
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.notif-row-amount--receive {
+  color: var(--brand-teal);
+}
+
+.notif-row-amount--give {
+  color: var(--brand-coral);
+}
+
+.live-notif-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 360;
+  max-width: min(360px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 14px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform: translate3d(0, 16px, 0);
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    visibility 0s linear 0.28s;
+  visibility: hidden;
+}
+
+.live-notif-toast:not([hidden]) {
+  display: flex;
+}
+
+.live-notif-toast.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    visibility 0s linear 0s;
+}
+
+.live-notif-toast-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  flex: 1;
+}
+
+.live-notif-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--accent-fill);
+  flex-shrink: 0;
+}
+
+.live-notif-dot--teal {
+  background-color: var(--brand-teal);
+}
+
+.live-notif-dot--coral {
+  background-color: var(--brand-coral);
+}
+
+.live-notif-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.live-notif-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-notif-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-notif-close {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .live-notif-toast {
+    left: 14px;
+    right: 14px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+  }
 }
 
 .account-pill {
@@ -2156,7 +2457,8 @@ button.person-balance:active {
 #profile-details-status,
 #profile-email-status,
 #profile-pw-status,
-#admin-controls-status {
+#admin-controls-status,
+#page-notifications-status {
   display: block;
   overflow: hidden;
   max-height: 64px;
@@ -2177,7 +2479,8 @@ button.person-balance:active {
 #profile-details-status[hidden],
 #profile-email-status[hidden],
 #profile-pw-status[hidden],
-#admin-controls-status[hidden] {
+#admin-controls-status[hidden],
+#page-notifications-status[hidden] {
   display: block;
   max-height: 0;
   margin-top: 0;
@@ -3591,7 +3894,11 @@ button.person-balance:active {
   #profile-pw-status,
   #profile-pw-status[hidden],
   #admin-controls-status,
-  #admin-controls-status[hidden] {
+  #admin-controls-status[hidden],
+  #page-notifications-status,
+  #page-notifications-status[hidden],
+  .live-notif-toast,
+  .live-notif-toast.is-visible {
     transition: none !important;
   }
 }

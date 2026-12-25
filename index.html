@@ -107,6 +107,34 @@
 
         <button
           type="button"
+          class="notif-trigger"
+          id="notif-trigger"
+          aria-label="Activity and notifications"
+          aria-haspopup="dialog"
+          aria-controls="notifications-modal"
+          hidden
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M18 8.5C18 5.2 15.3 2.5 12 2.5C8.7 2.5 6 5.2 6 8.5C6 15 3 17 3 17H21C21 17 18 15 18 8.5Z"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M13.73 20.5C13.55 20.8 13.3 21.05 13 21.22C12.7 21.4 12.35 21.49 12 21.49C11.65 21.49 11.3 21.4 11 21.22C10.7 21.05 10.45 20.8 10.27 20.5"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="notif-badge" id="notif-badge" hidden>0</span>
+        </button>
+
+        <button
+          type="button"
           class="account-pill"
           id="account-trigger"
           aria-haspopup="dialog"
@@ -980,6 +1008,23 @@
                 <span class="theme-switch-thumb" aria-hidden="true"></span>
               </button>
             </div>
+
+            <div class="settings-page-row" id="page-notifications-row">
+              <div class="settings-item-info">
+                <span class="settings-item-label" id="page-notifications-label">Notifications</span>
+              </div>
+              <button
+                type="button"
+                class="theme-switch"
+                id="page-notifications-toggle"
+                role="switch"
+                aria-checked="false"
+                aria-labelledby="page-notifications-label"
+              >
+                <span class="theme-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+            <p class="field-hint" id="page-notifications-status" hidden></p>
           </section>
 
           <section class="settings-page-section" id="profile-session-section" hidden>
@@ -1821,6 +1866,83 @@
         </button>
       </div>
     </div>
+  </div>
+
+  <!-- Activity & While-You-Were-Away Notifications Modal -->
+  <div class="modal-backdrop modal-backdrop--sheet" id="notifications-backdrop" hidden>
+    <div
+      class="modal-dialog modal-dialog--wide modal-dialog--sheet"
+      id="notifications-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="notifications-title"
+    >
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h2 class="modal-title" id="notifications-title">Activity</h2>
+          <p class="modal-subtitle" id="notifications-subtitle" hidden></p>
+        </div>
+        <button
+          type="button"
+          class="icon-close"
+          id="notifications-close"
+          aria-label="Close notifications"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6 6L18 18M18 6L6 18"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body notif-modal-body">
+        <div class="notif-enable-bar" id="notif-enable-bar" hidden>
+          <span class="notif-enable-text">Enable mobile alerts</span>
+          <button type="button" class="btn-primary btn-compact" id="notif-enable-btn">
+            Enable
+          </button>
+        </div>
+        <div class="notif-summary-chips" id="notif-summary-chips" hidden></div>
+        <div class="notif-list" id="notif-list"></div>
+        <p class="person-history-empty" id="notifications-empty" hidden>No updates yet.</p>
+      </div>
+
+      <div class="modal-footer modal-footer--between">
+        <button type="button" class="btn-link-coral" id="notifications-clear-btn" hidden>
+          Clear all
+        </button>
+        <button type="button" class="btn-primary" id="notifications-done-btn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="live-notif-toast" id="live-notif-toast" role="status" aria-live="polite" hidden>
+    <button type="button" class="live-notif-toast-body" id="live-notif-toast-btn">
+      <span class="live-notif-dot" id="live-notif-dot" aria-hidden="true"></span>
+      <span class="live-notif-content">
+        <span class="live-notif-title" id="live-notif-title"></span>
+        <span class="live-notif-sub" id="live-notif-sub"></span>
+      </span>
+    </button>
+    <button
+      type="button"
+      class="icon-close live-notif-close"
+      id="live-notif-close"
+      aria-label="Dismiss notification"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M6 6L18 18M18 6L6 18"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+    </button>
   </div>
 
   <script type="module" src="app.js?v=1.27"></script>
