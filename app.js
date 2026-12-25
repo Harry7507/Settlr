@@ -4140,7 +4140,7 @@ function createPersonCard(person) {
     onClick: (target) => openTxModal(person.id, "give", target),
   });
 
-  if (person.balance !== null) {
+  if (typeof person.balance === "number" && person.balance !== 0) {
     actions.classList.add("person-actions--with-settled");
     const settledBtn = createActionButton({
       label: "Settled",
