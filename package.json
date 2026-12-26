@@ -1,6 +1,6 @@
 {
   "name": "settlr-app",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "private": true,
   "description": "Settlr - Track who owes you and whom you owe in one place.",
   "scripts": {

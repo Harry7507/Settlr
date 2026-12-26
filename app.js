@@ -55,7 +55,7 @@ import {
   adminDeleteUserPrivateEntry,
   adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.29";
+} from "./firebase-service.js?v=1.30";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -425,6 +425,9 @@ let liveToastTimer = null;
 let activeToastNotif = null;
 let lastAppHiddenAt = 0;
 const isNativeCapacitorApp = Boolean(window.Capacitor?.isNativePlatform?.());
+if (isNativeCapacitorApp) {
+  document.documentElement.setAttribute("data-native-app", "true");
+}
 const nativeLocalNotifications = isNativeCapacitorApp
   ? window.Capacitor?.Plugins?.LocalNotifications || null
   : null;
@@ -1220,7 +1223,15 @@ function applyAppearance({ animatePills = false } = {}) {
     document.documentElement.removeAttribute("data-density");
   }
 
-  themeColorMeta?.setAttribute("content", isDark ? (oledMode ? "#000000" : "#1e1e1e") : "#f0f0f0");
+  const barHex = isDark ? (oledMode ? "#000000" : "#1e1e1e") : "#f0f0f0";
+  themeColorMeta?.setAttribute("content", barHex);
+  if (isNativeCapacitorApp) {
+    try {
+      window.SettlrSystemBars?.setAppearance?.(barHex, isDark);
+    } catch {
+      // ignore system bar sync error
+    }
+  }
 
   pageThemeModeGroup?.querySelectorAll("[data-theme-mode]").forEach((btn) => {
     const active = btn.dataset.themeMode === themeMode;

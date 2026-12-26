@@ -141,6 +141,7 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 100;
+  padding-top: env(safe-area-inset-top, 0px);
   background-color: var(--bg-page);
   transition: background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2092,7 +2093,7 @@ button.person-balance:active {
   .live-notif-toast {
     left: 14px;
     right: 14px;
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
     max-width: none;
   }
 }
@@ -3515,7 +3516,7 @@ button.person-balance:active {
     position: fixed;
     left: 10px;
     right: 10px;
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     max-width: 480px;
     height: 60px;
     margin: 0 auto;
@@ -3690,8 +3691,16 @@ button.person-balance:active {
     transform: translate3d(0, 0, 0);
   }
 
+  [data-native-app="true"] .mobile-bottom-nav {
+    bottom: 8px;
+  }
+
+  [data-native-app="true"] .live-notif-toast {
+    bottom: 76px;
+  }
+
   .main-inner {
-    padding: 14px 16px calc(96px + env(safe-area-inset-bottom, 0px));
+    padding: 14px 16px calc(88px + env(safe-area-inset-bottom, 0px));
   }
 
   .person-remove {
