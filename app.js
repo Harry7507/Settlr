@@ -55,7 +55,15 @@ import {
   adminDeleteUserPrivateEntry,
   adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.31";
+} from "./firebase-service.js?v=1.32";
+
+const APP_VERSION_CODE = 132;
+const APK_VERSION_ENDPOINTS = [
+  "https://getsettlr.web.app/apk-version.json",
+  "https://raw.githubusercontent.com/Harry7507/Settlr/main/apk-version.json",
+];
+const DEFAULT_APK_DOWNLOAD_URL =
+  "https://raw.githubusercontent.com/Harry7507/Settlr/main/downloads/settlr.apk";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -6586,10 +6594,87 @@ updateAuthUI();
 renderCurrentView();
 updateMobileNavPill(false);
 
+async function getInstalledApkVersionCode() {
+  try {
+    const info = await window.Capacitor?.Plugins?.App?.getInfo?.();
+    const parsed = Number.parseInt(info?.build, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  } catch {
+    // fall back to bundled version code
+  }
+  return APP_VERSION_CODE;
+}
+
+async function fetchRemoteApkVersion() {
+  const cacheBust = `?t=${Date.now()}`;
+  for (const baseUrl of APK_VERSION_ENDPOINTS) {
+    try {
+      const res = await fetch(`${baseUrl}${cacheBust}`, { cache: "no-store" });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const remoteCode = Number(data?.versionCode);
+      if (Number.isFinite(remoteCode) && remoteCode > 0) {
+        return {
+          versionCode: remoteCode,
+          versionName: typeof data?.versionName === "string" ? data.versionName : "",
+          apkUrl:
+            typeof data?.apkUrl === "string" && data.apkUrl.startsWith("https://")
+              ? data.apkUrl
+              : DEFAULT_APK_DOWNLOAD_URL,
+        };
+      }
+    } catch {
+      // try next endpoint
+    }
+  }
+  return null;
+}
+
+let lastApkCheckAt = 0;
+let lastApkCheckSucceeded = false;
+let apkUpdateCheckPromise = null;
+
+function checkNativeApkUpdate({ force = false } = {}) {
+  if (!isNativeCapacitorApp || !pageGetApkSection || !profileGetApkBtn) return;
+  const now = Date.now();
+  if (!force && lastApkCheckSucceeded && now - lastApkCheckAt < 300000) return;
+  if (apkUpdateCheckPromise) return apkUpdateCheckPromise;
+  apkUpdateCheckPromise = (async () => {
+    try {
+      const [installedCode, remote] = await Promise.all([
+        getInstalledApkVersionCode(),
+        fetchRemoteApkVersion(),
+      ]);
+      lastApkCheckAt = Date.now();
+      lastApkCheckSucceeded = Boolean(remote);
+      if (remote && remote.versionCode > installedCode) {
+        profileGetApkBtn.textContent = "Get Latest Version";
+        profileGetApkBtn.setAttribute("href", remote.apkUrl);
+        profileGetApkBtn.setAttribute("target", "_blank");
+        profileGetApkBtn.setAttribute("rel", "noopener noreferrer");
+        profileGetApkBtn.removeAttribute("download");
+        pageGetApkSection.hidden = false;
+      } else {
+        pageGetApkSection.hidden = true;
+      }
+    } catch {
+      pageGetApkSection.hidden = true;
+    } finally {
+      apkUpdateCheckPromise = null;
+    }
+  })();
+  return apkUpdateCheckPromise;
+}
+
 if (pageGetApkSection) {
   pageGetApkSection.hidden = isNativeCapacitorApp;
 }
-if (
+if (isNativeCapacitorApp) {
+  checkNativeApkUpdate();
+  navProfile?.addEventListener("click", () => {
+    checkNativeApkUpdate();
+  });
+} else if (
   profileGetApkBtn &&
   (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
 ) {
@@ -6633,6 +6718,11 @@ if (isNativeCapacitorApp && nativeLocalNotifications) {
 }
 
 if (isNativeCapacitorApp && window.Capacitor?.Plugins?.App?.addListener) {
+  window.Capacitor.Plugins.App.addListener("appStateChange", (state) => {
+    if (state?.isActive) {
+      checkNativeApkUpdate();
+    }
+  });
   window.Capacitor.Plugins.App.addListener("backButton", () => {
     const topModal =
       openModalStack[openModalStack.length - 1] ||

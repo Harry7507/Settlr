@@ -14,6 +14,21 @@
   "hosting": {
     "site": "getsettlr",
     "public": ".",
+    "headers": [
+      {
+        "source": "/apk-version.json",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "*"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store, max-age=0"
+          }
+        ]
+      }
+    ],
     "ignore": [
       "firebase.json",
       "firestore.rules",
