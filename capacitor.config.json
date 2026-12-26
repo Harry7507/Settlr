@@ -1,0 +1,11 @@
+{
+  "appId": "app.getsettlr.settlr",
+  "appName": "Settlr",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#1e1e1e"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

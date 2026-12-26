@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.27" />
+  <link rel="stylesheet" href="styles.css?v=1.28" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -1027,6 +1027,24 @@
             <p class="field-hint" id="page-notifications-status" hidden></p>
           </section>
 
+          <section class="settings-page-section" id="page-get-apk-section" aria-labelledby="settings-app-heading">
+            <h2 class="settings-page-heading" id="settings-app-heading">App</h2>
+            <div class="settings-page-row">
+              <div class="settings-item-info">
+                <span class="settings-item-label">Android App</span>
+              </div>
+              <a
+                href="https://raw.githubusercontent.com/Harry7507/Settlr/main/downloads/settlr.apk"
+                download="Settlr.apk"
+                rel="noopener"
+                class="btn-primary btn-compact get-apk-btn"
+                id="profile-get-apk-btn"
+              >
+                Get APK
+              </a>
+            </div>
+          </section>
+
           <section class="settings-page-section" id="profile-session-section" hidden>
             <div class="settings-page-row profile-logout-row">
               <button type="button" class="btn-link-coral" id="profile-logout-btn">
@@ -1945,6 +1963,6 @@
     </button>
   </div>
 
-  <script type="module" src="app.js?v=1.27"></script>
+  <script type="module" src="app.js?v=1.28"></script>
 </body>
 </html>

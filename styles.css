@@ -1257,6 +1257,18 @@ textarea {
   font-size: 0.78rem;
 }
 
+.get-apk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+#page-get-apk-section[hidden] {
+  display: none !important;
+}
+
 .btn-link-accent,
 .btn-link-muted {
   padding: 0;

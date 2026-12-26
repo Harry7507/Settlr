@@ -55,7 +55,7 @@ import {
   adminDeleteUserPrivateEntry,
   adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.27";
+} from "./firebase-service.js?v=1.28";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -138,6 +138,8 @@ const pageDensityGroup = document.querySelector("#page-density-group");
 const pagePrivacyToggle = document.querySelector("#page-privacy-toggle");
 const pageNotificationsToggle = document.querySelector("#page-notifications-toggle");
 const pageNotificationsStatus = document.querySelector("#page-notifications-status");
+const pageGetApkSection = document.querySelector("#page-get-apk-section");
+const profileGetApkBtn = document.querySelector("#profile-get-apk-btn");
 const profileImportLocalSection = document.querySelector("#profile-import-local-section");
 const profileImportLocalSummary = document.querySelector("#profile-import-local-summary");
 const profileImportLocalBtn = document.querySelector("#profile-import-local-btn");
@@ -6474,7 +6476,35 @@ updateAuthUI();
 renderCurrentView();
 updateMobileNavPill(false);
 
-if ("serviceWorker" in navigator) {
+const isNativeCapacitorApp = Boolean(window.Capacitor?.isNativePlatform?.());
+if (pageGetApkSection) {
+  pageGetApkSection.hidden = isNativeCapacitorApp;
+}
+if (
+  profileGetApkBtn &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+) {
+  profileGetApkBtn.setAttribute("href", "downloads/settlr.apk");
+}
+
+if (isNativeCapacitorApp && window.Capacitor?.Plugins?.App?.addListener) {
+  window.Capacitor.Plugins.App.addListener("backButton", () => {
+    const topModal =
+      openModalStack[openModalStack.length - 1] ||
+      modalRegistry.find((entry) => !entry.backdrop.hidden);
+    if (topModal) {
+      topModal.close();
+      return;
+    }
+    if (activeView !== "home") {
+      setActiveView("home");
+      return;
+    }
+    window.Capacitor.Plugins.App.exitApp?.();
+  });
+}
+
+if ("serviceWorker" in navigator && !isNativeCapacitorApp) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("./sw.js")
