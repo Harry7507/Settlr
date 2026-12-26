@@ -55,7 +55,7 @@ import {
   adminDeleteUserPrivateEntry,
   adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.28";
+} from "./firebase-service.js?v=1.29";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
@@ -424,6 +424,13 @@ let swRegistrationRef = null;
 let liveToastTimer = null;
 let activeToastNotif = null;
 let lastAppHiddenAt = 0;
+const isNativeCapacitorApp = Boolean(window.Capacitor?.isNativePlatform?.());
+const nativeLocalNotifications = isNativeCapacitorApp
+  ? window.Capacitor?.Plugins?.LocalNotifications || null
+  : null;
+let nativeNotifPermission = "prompt";
+let nativeNotifPermissionChecked = false;
+let nativeChannelReady = false;
 let osNotifsEnabled = localStorage.getItem(STORAGE_KEY_OS_NOTIFS) === "true";
 const knownNotifIds = new Set();
 const announcedLiveNotifIds = new Set();
@@ -1234,15 +1241,27 @@ function applyAppearance({ animatePills = false } = {}) {
   syncAllSegmentedPills(animatePills);
 }
 
+function getEffectiveNotificationPermission() {
+  if (isNativeCapacitorApp && nativeLocalNotifications) {
+    return nativeNotifPermission;
+  }
+  if (typeof window !== "undefined" && "Notification" in window) {
+    return Notification.permission;
+  }
+  return "unsupported";
+}
+
 function syncNotificationsToggleUI() {
-  const supported = typeof window !== "undefined" && "Notification" in window;
-  const permission = supported ? Notification.permission : "unsupported";
+  const permission = getEffectiveNotificationPermission();
+  const supported = permission !== "unsupported";
+  const isPromptState =
+    permission === "default" || permission === "prompt" || permission === "prompt-with-rationale";
   const isEffectiveOn = supported && osNotifsEnabled && permission === "granted";
 
   pageNotificationsToggle?.setAttribute("aria-checked", String(isEffectiveOn));
 
   if (notifEnableBar) {
-    notifEnableBar.hidden = !isCloudMode() || !supported || permission !== "default" || osNotifsEnabled;
+    notifEnableBar.hidden = !isCloudMode() || !supported || !isPromptState || osNotifsEnabled;
   }
 
   if (pageNotificationsStatus) {
@@ -1252,7 +1271,9 @@ function syncNotificationsToggleUI() {
       pageNotificationsStatus.hidden = false;
     } else if (permission === "denied") {
       pageNotificationsStatus.className = "field-hint";
-      pageNotificationsStatus.textContent = "Blocked in browser settings";
+      pageNotificationsStatus.textContent = isNativeCapacitorApp
+        ? "Blocked in Android app settings"
+        : "Blocked in browser settings";
       pageNotificationsStatus.hidden = false;
     } else {
       pageNotificationsStatus.hidden = true;
@@ -1260,44 +1281,79 @@ function syncNotificationsToggleUI() {
   }
 }
 
-async function enableOsNotificationsFromTap() {
+async function ensureNativeNotificationChannel() {
+  if (!isNativeCapacitorApp || !nativeLocalNotifications || nativeChannelReady) return;
+  try {
+    if (typeof nativeLocalNotifications.createChannel === "function") {
+      await nativeLocalNotifications.createChannel({
+        id: "settlr_activity",
+        name: "Settlr Activity",
+        description: "Friend requests, transactions, and settlements",
+        importance: 4,
+        visibility: 1,
+        vibration: true,
+      });
+    }
+    nativeChannelReady = true;
+  } catch {
+    // ignore channel error on older Android versions
+  }
+}
+
+async function requestNotificationPermissionUnified() {
+  if (isNativeCapacitorApp && nativeLocalNotifications) {
+    try {
+      const res = await nativeLocalNotifications.requestPermissions();
+      nativeNotifPermission = res?.display || "denied";
+      osNotifsEnabled = nativeNotifPermission === "granted";
+      localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
+      if (osNotifsEnabled) await ensureNativeNotificationChannel();
+    } catch {
+      osNotifsEnabled = false;
+    }
+    syncNotificationsToggleUI();
+    return osNotifsEnabled;
+  }
   if (!("Notification" in window)) {
     syncNotificationsToggleUI();
-    return;
+    return false;
   }
-  if (Notification.permission === "granted") {
-    osNotifsEnabled = !osNotifsEnabled;
+  try {
+    const result = await Notification.requestPermission();
+    osNotifsEnabled = result === "granted";
     localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
+  } catch {
+    osNotifsEnabled = false;
+  }
+  syncNotificationsToggleUI();
+  return osNotifsEnabled;
+}
+
+async function enableOsNotificationsFromTap() {
+  const permission = getEffectiveNotificationPermission();
+  if (permission === "unsupported") {
     syncNotificationsToggleUI();
     return;
   }
-  if (Notification.permission === "denied") {
+  if (permission === "granted") {
+    osNotifsEnabled = !osNotifsEnabled;
+    localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
+    if (osNotifsEnabled) await ensureNativeNotificationChannel();
+    syncNotificationsToggleUI();
+    return;
+  }
+  if (permission === "denied") {
     osNotifsEnabled = false;
     localStorage.setItem(STORAGE_KEY_OS_NOTIFS, "false");
     syncNotificationsToggleUI();
     return;
   }
-  try {
-    const result = await Notification.requestPermission();
-    osNotifsEnabled = result === "granted";
-    localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
-  } catch {
-    osNotifsEnabled = false;
-  }
-  syncNotificationsToggleUI();
+  await requestNotificationPermissionUnified();
 }
 
 pageNotificationsToggle?.addEventListener("click", enableOsNotificationsFromTap);
-notifEnableBtn?.addEventListener("click", async () => {
-  if (!("Notification" in window)) return;
-  try {
-    const result = await Notification.requestPermission();
-    osNotifsEnabled = result === "granted";
-    localStorage.setItem(STORAGE_KEY_OS_NOTIFS, String(osNotifsEnabled));
-  } catch {
-    osNotifsEnabled = false;
-  }
-  syncNotificationsToggleUI();
+notifEnableBtn?.addEventListener("click", () => {
+  requestNotificationPermissionUnified();
 });
 
 pageThemeModeGroup?.addEventListener("click", (event) => {
@@ -2539,11 +2595,43 @@ function describeNotification(notif) {
   }
 }
 
-function showBrowserNotification(notif) {
-  if (!osNotifsEnabled || !("Notification" in window) || Notification.permission !== "granted") {
+function notifIdToAndroidInt(rawId) {
+  const str = String(rawId || "");
+  let hash = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    hash = (hash * 31 + str.charCodeAt(i)) | 0;
+  }
+  return (Math.abs(hash) % 2147483000) + 1;
+}
+
+async function showBrowserNotification(notif) {
+  const permission = getEffectiveNotificationPermission();
+  if (!osNotifsEnabled || permission !== "granted") {
     return;
   }
   const { title, subtitle } = describeNotification(notif);
+
+  if (isNativeCapacitorApp && nativeLocalNotifications) {
+    try {
+      await ensureNativeNotificationChannel();
+      await nativeLocalNotifications.schedule({
+        notifications: [
+          {
+            id: notifIdToAndroidInt(notif.id),
+            title,
+            body: subtitle,
+            channelId: "settlr_activity",
+            smallIcon: "ic_stat_settlr",
+            extra: notif,
+          },
+        ],
+      });
+    } catch {
+      // ignore native schedule failure
+    }
+    return;
+  }
+
   const options = {
     body: subtitle,
     icon: "assets/icon-192.png",
@@ -3237,6 +3325,17 @@ function syncCloudLinkListeners() {
 
 function startCloudSubscriptions(profile) {
   teardownCloudSubscriptions();
+
+  if (
+    isNativeCapacitorApp &&
+    nativeLocalNotifications &&
+    nativeNotifPermissionChecked &&
+    (nativeNotifPermission === "prompt" || nativeNotifPermission === "prompt-with-rationale") &&
+    !localStorage.getItem("settlr-native-notif-prompted")
+  ) {
+    localStorage.setItem("settlr-native-notif-prompted", "true");
+    requestNotificationPermissionUnified();
+  }
 
   cloudUnsubs.push(
     subscribeUserProfile(
@@ -6476,7 +6575,6 @@ updateAuthUI();
 renderCurrentView();
 updateMobileNavPill(false);
 
-const isNativeCapacitorApp = Boolean(window.Capacitor?.isNativePlatform?.());
 if (pageGetApkSection) {
   pageGetApkSection.hidden = isNativeCapacitorApp;
 }
@@ -6485,6 +6583,42 @@ if (
   (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
 ) {
   profileGetApkBtn.setAttribute("href", "downloads/settlr.apk");
+}
+
+if (isNativeCapacitorApp && nativeLocalNotifications) {
+  (async () => {
+    try {
+      const status = await nativeLocalNotifications.checkPermissions();
+      nativeNotifPermission = status?.display || "prompt";
+      nativeNotifPermissionChecked = true;
+      if (
+        nativeNotifPermission === "granted" &&
+        localStorage.getItem(STORAGE_KEY_OS_NOTIFS) === null
+      ) {
+        osNotifsEnabled = true;
+        localStorage.setItem(STORAGE_KEY_OS_NOTIFS, "true");
+      } else if (
+        isCloudMode() &&
+        (nativeNotifPermission === "prompt" || nativeNotifPermission === "prompt-with-rationale") &&
+        !localStorage.getItem("settlr-native-notif-prompted")
+      ) {
+        localStorage.setItem("settlr-native-notif-prompted", "true");
+        await requestNotificationPermissionUnified();
+      }
+      if (osNotifsEnabled && nativeNotifPermission === "granted") {
+        await ensureNativeNotificationChannel();
+      }
+      syncNotificationsToggleUI();
+      if (typeof nativeLocalNotifications.addListener === "function") {
+        nativeLocalNotifications.addListener("localNotificationActionPerformed", (action) => {
+          const notif = action?.notification?.extra;
+          if (notif) handleNotificationNavigation(notif);
+        });
+      }
+    } catch {
+      // ignore native notification init failure
+    }
+  })();
 }
 
 if (isNativeCapacitorApp && window.Capacitor?.Plugins?.App?.addListener) {

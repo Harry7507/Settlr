@@ -1,6 +1,6 @@
 {
   "name": "settlr-app",
-  "version": "1.28.0",
+  "version": "1.29.0",
   "private": true,
   "description": "Settlr - Track who owes you and whom you owe in one place.",
   "scripts": {
@@ -10,7 +10,8 @@
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
-    "@capacitor/core": "^9.2.1"
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1"
