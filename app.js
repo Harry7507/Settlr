@@ -55,7 +55,7 @@ import {
   adminDeleteUserPrivateEntry,
   adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.30";
+} from "./firebase-service.js?v=1.31";
 
 const STORAGE_KEY_PEOPLE = "settlr-people";
 const STORAGE_KEY_DIRECTORY = "settlr-directory";
