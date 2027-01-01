@@ -55,9 +55,9 @@ import {
   adminDeleteUserPrivateEntry,
   adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.32";
+} from "./firebase-service.js?v=1.33";
 
-const APP_VERSION_CODE = 132;
+const APP_VERSION_CODE = 133;
 const APK_VERSION_ENDPOINTS = [
   "https://getsettlr.web.app/apk-version.json",
   "https://raw.githubusercontent.com/Harry7507/Settlr/main/apk-version.json",
@@ -274,6 +274,19 @@ const profileAvatarInput = document.querySelector("#profile-avatar-input");
 const profileAvatarTrigger = document.querySelector("#profile-avatar-trigger");
 const profileAvatarRemove = document.querySelector("#profile-avatar-remove");
 const profileEmailVal = document.querySelector("#profile-email-val");
+
+// Avatar Crop & Rotate Intermediate Page
+const avatarCropBackdrop = document.querySelector("#avatar-crop-backdrop");
+const avatarCropClose = document.querySelector("#avatar-crop-close");
+const avatarCropCancel = document.querySelector("#avatar-crop-cancel");
+const avatarCropConfirm = document.querySelector("#avatar-crop-confirm");
+const avatarCropCanvas = document.querySelector("#avatar-crop-canvas");
+const avatarCropZoom = document.querySelector("#avatar-crop-zoom");
+const avatarCropZoomValue = document.querySelector("#avatar-crop-zoom-value");
+const avatarCropRotateLeft = document.querySelector("#avatar-crop-rotate-left");
+const avatarCropRotateRight = document.querySelector("#avatar-crop-rotate-right");
+const avatarCropReset = document.querySelector("#avatar-crop-reset");
+const avatarCropError = document.querySelector("#avatar-crop-error");
 
 // Admin Control Center Page
 const adminTabsGroup = document.querySelector("#admin-tabs-group");
@@ -611,10 +624,10 @@ function renderAvatarContent(container, person) {
     "</svg>";
 }
 
-function resizeAvatarFile(file) {
+function loadEditableAvatarSource(file) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith("image/")) {
-      reject(new Error("Invalid image file."));
+      reject(new Error("Please select a valid image file."));
       return;
     }
 
@@ -624,26 +637,26 @@ function resizeAvatarFile(file) {
       const img = new Image();
       img.onerror = () => reject(new Error("Could not load image."));
       img.onload = () => {
-        const size = 160;
-        const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(String(reader.result));
+        const rawW = img.naturalWidth || img.width;
+        const rawH = img.naturalHeight || img.height;
+        if (!rawW || !rawH) {
+          reject(new Error("Image has invalid dimensions."));
           return;
         }
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-
-        const webpUrl = canvas.toDataURL("image/webp", 0.82);
-        resolve(
-          webpUrl.startsWith("data:image/webp")
-            ? webpUrl
-            : canvas.toDataURL("image/jpeg", 0.85)
-        );
+        const maxDim = 1024;
+        const downscale = Math.min(1, maxDim / Math.max(rawW, rawH));
+        const normW = Math.max(1, Math.round(rawW * downscale));
+        const normH = Math.max(1, Math.round(rawH * downscale));
+        const sourceCanvas = document.createElement("canvas");
+        sourceCanvas.width = normW;
+        sourceCanvas.height = normH;
+        const ctx = sourceCanvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas not supported on this device."));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, normW, normH);
+        resolve({ sourceCanvas, width: normW, height: normH });
       };
       img.src = String(reader.result);
     };
@@ -1130,6 +1143,13 @@ const notificationsModal = registerModal({
   backdrop: notificationsBackdrop,
   closeButtons: [notificationsClose],
   focusOnOpen: () => notificationsDoneBtn || notificationsClose,
+});
+
+const avatarCropModal = registerModal({
+  backdrop: avatarCropBackdrop,
+  closeButtons: [avatarCropClose, avatarCropCancel],
+  focusOnOpen: () => avatarCropClose,
+  returnFocusTo: () => profileAvatarTrigger,
 });
 
 function closeActiveSwipe() {
@@ -1859,14 +1879,312 @@ profileLogoutBtn?.addEventListener("click", async () => {
   await logoutAccount();
 });
 
+const avatarCropState = {
+  sourceCanvas: null,
+  width: 0,
+  height: 0,
+  rotationDeg: 0,
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  stageSize: 280,
+  cropBoxSize: 240,
+  pointers: new Map(),
+  lastPinchDist: null,
+  isInteracting: false,
+};
+
+function getAvatarCropMetrics() {
+  const { width, height, rotationDeg, zoom, cropBoxSize } = avatarCropState;
+  const swapped = ((rotationDeg % 180) + 180) % 180 !== 0;
+  const rotW = swapped ? height : width;
+  const rotH = swapped ? width : height;
+  const minScale = rotW && rotH ? Math.max(cropBoxSize / rotW, cropBoxSize / rotH) : 1;
+  const scale = minScale * zoom;
+  const maxPanX = Math.max(0, (rotW * scale - cropBoxSize) / 2);
+  const maxPanY = Math.max(0, (rotH * scale - cropBoxSize) / 2);
+  return { scale, maxPanX, maxPanY };
+}
+
+function clampAvatarCropPan() {
+  const { maxPanX, maxPanY } = getAvatarCropMetrics();
+  avatarCropState.panX = Math.max(-maxPanX, Math.min(maxPanX, avatarCropState.panX));
+  avatarCropState.panY = Math.max(-maxPanY, Math.min(maxPanY, avatarCropState.panY));
+}
+
+function syncAvatarCropStageDimensions() {
+  if (!avatarCropCanvas) return;
+  const measured = avatarCropCanvas.clientWidth || 280;
+  const stageSize = Math.max(200, Math.round(measured));
+  const cropBoxSize = Math.round(stageSize * 0.86);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  avatarCropState.stageSize = stageSize;
+  avatarCropState.cropBoxSize = cropBoxSize;
+  avatarCropCanvas.width = Math.round(stageSize * dpr);
+  avatarCropCanvas.height = Math.round(stageSize * dpr);
+  clampAvatarCropPan();
+}
+
+function drawAvatarCropStage() {
+  if (!avatarCropCanvas || !avatarCropState.sourceCanvas) return;
+  const ctx = avatarCropCanvas.getContext("2d");
+  if (!ctx) return;
+
+  const { sourceCanvas, width, height, rotationDeg, panX, panY, stageSize, cropBoxSize, isInteracting } =
+    avatarCropState;
+  const { scale } = getAvatarCropMetrics();
+  const dpr = avatarCropCanvas.width / stageSize || 1;
+  const half = stageSize / 2;
+  const radius = cropBoxSize / 2;
+
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#101014";
+  ctx.fillRect(0, 0, stageSize, stageSize);
+
+  ctx.save();
+  ctx.translate(half + panX, half + panY);
+  ctx.rotate((rotationDeg * Math.PI) / 180);
+  ctx.scale(scale, scale);
+  ctx.drawImage(sourceCanvas, -width / 2, -height / 2, width, height);
+  ctx.restore();
+
+  // Dim outside circular avatar crop area
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 8, 12, 0.62)";
+  ctx.beginPath();
+  ctx.rect(0, 0, stageSize, stageSize);
+  ctx.arc(half, half, radius, 0, Math.PI * 2, true);
+  ctx.fill("evenodd");
+  ctx.restore();
+
+  // Subtle rule-of-thirds guides while dragging/pinching
+  if (isInteracting) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(half, half, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+    ctx.lineWidth = 1;
+    const left = half - radius;
+    const top = half - radius;
+    for (let i = 1; i <= 2; i += 1) {
+      const x = left + (cropBoxSize * i) / 3;
+      const y = top + (cropBoxSize * i) / 3;
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, top + cropBoxSize);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(left + cropBoxSize, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Crisp crop ring
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+  ctx.lineWidth = 1.75;
+  ctx.beginPath();
+  ctx.arc(half, half, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function setAvatarCropZoom(nextZoom) {
+  const clamped = Math.max(1, Math.min(3.5, nextZoom));
+  avatarCropState.zoom = clamped;
+  if (avatarCropZoom) avatarCropZoom.value = clamped.toFixed(2);
+  if (avatarCropZoomValue) avatarCropZoomValue.textContent = `${clamped.toFixed(1)}×`;
+  clampAvatarCropPan();
+  drawAvatarCropStage();
+}
+
+function rotateAvatarCrop(deltaDeg) {
+  const prevX = avatarCropState.panX;
+  const prevY = avatarCropState.panY;
+  avatarCropState.rotationDeg = (((avatarCropState.rotationDeg + deltaDeg) % 360) + 360) % 360;
+  if (deltaDeg > 0) {
+    avatarCropState.panX = -prevY;
+    avatarCropState.panY = prevX;
+  } else if (deltaDeg < 0) {
+    avatarCropState.panX = prevY;
+    avatarCropState.panY = -prevX;
+  }
+  clampAvatarCropPan();
+  drawAvatarCropStage();
+}
+
+function resetAvatarCropTransform() {
+  avatarCropState.rotationDeg = 0;
+  avatarCropState.panX = 0;
+  avatarCropState.panY = 0;
+  setAvatarCropZoom(1);
+}
+
+function exportCroppedAvatarDataUrl() {
+  const { sourceCanvas, width, height, rotationDeg, panX, panY, cropBoxSize } = avatarCropState;
+  const { scale } = getAvatarCropMetrics();
+  const outSize = 192;
+  const outRatio = outSize / cropBoxSize;
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = outSize;
+  outCanvas.height = outSize;
+  const octx = outCanvas.getContext("2d");
+  if (!octx) {
+    throw new Error("Could not process cropped photo.");
+  }
+
+  octx.fillStyle = "#101014";
+  octx.fillRect(0, 0, outSize, outSize);
+  octx.translate(outSize / 2 + panX * outRatio, outSize / 2 + panY * outRatio);
+  octx.rotate((rotationDeg * Math.PI) / 180);
+  octx.scale(scale * outRatio, scale * outRatio);
+  octx.drawImage(sourceCanvas, -width / 2, -height / 2, width, height);
+
+  const webpTest = outCanvas.toDataURL("image/webp", 0.85);
+  const mime = webpTest.startsWith("data:image/webp") ? "image/webp" : "image/jpeg";
+  for (const quality of [0.85, 0.72, 0.58]) {
+    const encoded = outCanvas.toDataURL(mime, quality);
+    if (encoded.length <= 140000) return encoded;
+  }
+  return outCanvas.toDataURL("image/jpeg", 0.5);
+}
+
+function openAvatarCropPage(editableSource, trigger) {
+  avatarCropState.sourceCanvas = editableSource.sourceCanvas;
+  avatarCropState.width = editableSource.width;
+  avatarCropState.height = editableSource.height;
+  avatarCropState.pointers.clear();
+  avatarCropState.lastPinchDist = null;
+  avatarCropState.isInteracting = false;
+  if (avatarCropError) avatarCropError.hidden = true;
+  if (avatarCropConfirm) {
+    avatarCropConfirm.disabled = false;
+    avatarCropConfirm.textContent = "Save Photo";
+  }
+  avatarCropModal.open(trigger);
+  syncAvatarCropStageDimensions();
+  resetAvatarCropTransform();
+  requestAnimationFrame(() => {
+    if (!avatarCropBackdrop?.hidden) {
+      syncAvatarCropStageDimensions();
+      drawAvatarCropStage();
+    }
+  });
+}
+
+avatarCropZoom?.addEventListener("input", () => {
+  setAvatarCropZoom(Number.parseFloat(avatarCropZoom.value) || 1);
+});
+
+avatarCropRotateLeft?.addEventListener("click", () => rotateAvatarCrop(-90));
+avatarCropRotateRight?.addEventListener("click", () => rotateAvatarCrop(90));
+avatarCropReset?.addEventListener("click", resetAvatarCropTransform);
+
+avatarCropCanvas?.addEventListener("pointerdown", (event) => {
+  if (!avatarCropState.sourceCanvas) return;
+  event.preventDefault();
+  avatarCropCanvas.setPointerCapture?.(event.pointerId);
+  avatarCropState.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  avatarCropState.isInteracting = true;
+  avatarCropCanvas.classList.add("is-dragging");
+  if (avatarCropState.pointers.size === 2) {
+    const pts = [...avatarCropState.pointers.values()];
+    avatarCropState.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  }
+  drawAvatarCropStage();
+});
+
+avatarCropCanvas?.addEventListener("pointermove", (event) => {
+  if (!avatarCropState.pointers.has(event.pointerId)) return;
+  event.preventDefault();
+  const prev = avatarCropState.pointers.get(event.pointerId);
+  const next = { x: event.clientX, y: event.clientY };
+  avatarCropState.pointers.set(event.pointerId, next);
+
+  if (avatarCropState.pointers.size === 1) {
+    avatarCropState.panX += next.x - prev.x;
+    avatarCropState.panY += next.y - prev.y;
+    clampAvatarCropPan();
+    drawAvatarCropStage();
+  } else if (avatarCropState.pointers.size === 2) {
+    const pts = [...avatarCropState.pointers.values()];
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    if (avatarCropState.lastPinchDist && avatarCropState.lastPinchDist > 0) {
+      const ratio = dist / avatarCropState.lastPinchDist;
+      setAvatarCropZoom(avatarCropState.zoom * ratio);
+    }
+    avatarCropState.lastPinchDist = dist;
+  }
+});
+
+const endAvatarCropPointer = (event) => {
+  avatarCropState.pointers.delete(event.pointerId);
+  if (avatarCropState.pointers.size < 2) {
+    avatarCropState.lastPinchDist = null;
+  }
+  if (avatarCropState.pointers.size === 0) {
+    avatarCropState.isInteracting = false;
+    avatarCropCanvas?.classList.remove("is-dragging");
+    drawAvatarCropStage();
+  }
+};
+
+avatarCropCanvas?.addEventListener("pointerup", endAvatarCropPointer);
+avatarCropCanvas?.addEventListener("pointercancel", endAvatarCropPointer);
+avatarCropCanvas?.addEventListener(
+  "wheel",
+  (event) => {
+    if (!avatarCropState.sourceCanvas) return;
+    event.preventDefault();
+    const step = event.deltaY < 0 ? 0.12 : -0.12;
+    setAvatarCropZoom(avatarCropState.zoom + step);
+  },
+  { passive: false }
+);
+
+window.addEventListener("resize", () => {
+  if (avatarCropBackdrop && !avatarCropBackdrop.hidden) {
+    syncAvatarCropStageDimensions();
+    drawAvatarCropStage();
+  }
+});
+
+avatarCropConfirm?.addEventListener("click", async () => {
+  if (!currentUserProfile || !avatarCropState.sourceCanvas) return;
+  if (avatarCropError) avatarCropError.hidden = true;
+  avatarCropConfirm.disabled = true;
+  avatarCropConfirm.textContent = "Saving...";
+  try {
+    const dataUrl = exportCroppedAvatarDataUrl();
+    currentUserProfile = await updateOwnProfile(currentUserProfile, { avatar: dataUrl });
+    updateAuthUI();
+    avatarCropModal.close();
+  } catch (err) {
+    if (avatarCropError) {
+      avatarCropError.textContent = err?.message || "Could not save profile photo.";
+      avatarCropError.hidden = false;
+    }
+  } finally {
+    avatarCropConfirm.disabled = false;
+    avatarCropConfirm.textContent = "Save Photo";
+  }
+});
+
 profileAvatarTrigger?.addEventListener("click", () => profileAvatarInput?.click());
 profileAvatarInput?.addEventListener("change", async () => {
   const file = profileAvatarInput.files?.[0];
+  profileAvatarInput.value = "";
   if (!file || !currentUserProfile) return;
   try {
-    const dataUrl = await resizeAvatarFile(file);
-    currentUserProfile = await updateOwnProfile(currentUserProfile, { avatar: dataUrl });
-    updateAuthUI();
+    const editable = await loadEditableAvatarSource(file);
+    openAvatarCropPage(editable, profileAvatarTrigger);
   } catch {
     // Ignore invalid file
   }
