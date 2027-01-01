@@ -4333,8 +4333,13 @@ const DEFAULT_QUICK_AMOUNTS = [50, 100, 500];
 const MAX_QUICK_AMOUNTS = 8;
 const DEFAULT_QUICK_NOTES = ["Chai", "Lunch", "Cab", "Groceries", "Coffee"];
 const MAX_QUICK_NOTES = 10;
+const mobileNotesViewportQuery = window.matchMedia("(max-width: 768px)");
 let txCustomizingAmounts = false;
 let txCustomizingNotes = false;
+
+function isMobileOrApkNotesView() {
+  return isNativeCapacitorApp || mobileNotesViewportQuery.matches;
+}
 
 function loadQuickAmounts() {
   try {
@@ -4358,9 +4363,9 @@ function loadQuickAmounts() {
 function loadQuickNotes() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_QUICK_NOTES);
-    if (!raw) return [...DEFAULT_QUICK_NOTES];
+    if (raw === null) return null;
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [...DEFAULT_QUICK_NOTES];
+    if (!Array.isArray(parsed)) return null;
     const seen = new Set();
     const cleaned = [];
     parsed.forEach((item) => {
@@ -4373,39 +4378,39 @@ function loadQuickNotes() {
     });
     return cleaned.slice(0, MAX_QUICK_NOTES);
   } catch {
-    return [...DEFAULT_QUICK_NOTES];
+    return null;
   }
 }
 
 let quickAmounts = loadQuickAmounts();
 let quickNotes = loadQuickNotes();
 
+function getDisplayedQuickNotes() {
+  if (Array.isArray(quickNotes)) return quickNotes;
+  return isMobileOrApkNotesView() ? [] : [...DEFAULT_QUICK_NOTES];
+}
+
 function saveQuickAmounts() {
   localStorage.setItem(STORAGE_KEY_QUICK_AMOUNTS, JSON.stringify(quickAmounts));
 }
 
 function saveQuickNotes() {
-  localStorage.setItem(STORAGE_KEY_QUICK_NOTES, JSON.stringify(quickNotes));
+  if (Array.isArray(quickNotes)) {
+    localStorage.setItem(STORAGE_KEY_QUICK_NOTES, JSON.stringify(quickNotes));
+  } else {
+    localStorage.removeItem(STORAGE_KEY_QUICK_NOTES);
+  }
 }
 
 function formatQuickAmountChipLabel(amount) {
   return formatMoney(roundCurrency(amount));
 }
 
-function getRecentCustomNotes(baseNotes, maxExtra = 3) {
-  const seen = new Set(baseNotes.map((n) => n.toLowerCase()));
-  const extras = [];
-  for (const entry of getGlobalHistoryEntries()) {
-    const trimmed = typeof entry.note === "string" ? entry.note.trim() : "";
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    extras.push(trimmed);
-    if (extras.length >= maxExtra) break;
+mobileNotesViewportQuery.addEventListener("change", () => {
+  if (txBackdrop && !txBackdrop.hidden) {
+    renderTxNoteChips();
   }
-  return extras;
-}
+});
 
 function syncTxNoteChipsActive() {
   if (!txNoteChips) return;
@@ -4548,12 +4553,24 @@ function renderTxNoteChips() {
   if (!txNoteChips) return;
   txNoteChips.innerHTML = "";
 
+  const notes = getDisplayedQuickNotes();
+  const isCompactView = isMobileOrApkNotesView();
+
   if (txCustomNotesPanel) {
     txCustomNotesPanel.hidden = !txCustomizingNotes;
   }
+  if (txCustomNotesResetBtn) {
+    if (isCompactView) {
+      txCustomNotesResetBtn.textContent = "Clear notes";
+      txCustomNotesResetBtn.hidden = !Array.isArray(quickNotes) || quickNotes.length === 0;
+    } else {
+      txCustomNotesResetBtn.textContent = "Reset defaults";
+      txCustomNotesResetBtn.hidden = false;
+    }
+  }
 
   if (txCustomizingNotes) {
-    quickNotes.forEach((note) => {
+    notes.forEach((note) => {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "tx-chip tx-chip--note tx-chip--removable";
@@ -4567,7 +4584,9 @@ function renderTxNoteChips() {
       chip.setAttribute("aria-label", `Remove ${note} note preset`);
       chip.title = `Remove ${note}`;
       chip.addEventListener("click", () => {
-        quickNotes = quickNotes.filter((n) => n.toLowerCase() !== note.toLowerCase());
+        quickNotes = getDisplayedQuickNotes().filter(
+          (n) => n.toLowerCase() !== note.toLowerCase()
+        );
         saveQuickNotes();
         if (txCustomNoteError) txCustomNoteError.hidden = true;
         renderTxNoteChips();
@@ -4575,7 +4594,6 @@ function renderTxNoteChips() {
       txNoteChips.appendChild(chip);
     });
   } else {
-    const notes = [...quickNotes, ...getRecentCustomNotes(quickNotes, 3)];
     notes.forEach((note) => {
       const chip = document.createElement("button");
       chip.type = "button";
@@ -4615,7 +4633,8 @@ function addCustomQuickNote() {
   if (!txCustomNoteInput) return;
   if (txCustomNoteError) txCustomNoteError.hidden = true;
 
-  if (quickNotes.length >= MAX_QUICK_NOTES) {
+  const currentNotes = getDisplayedQuickNotes();
+  if (currentNotes.length >= MAX_QUICK_NOTES) {
     showError(
       txCustomNoteError,
       `You can keep up to ${MAX_QUICK_NOTES} quick note chips.`,
@@ -4633,12 +4652,12 @@ function addCustomQuickNote() {
     showError(txCustomNoteError, "Keep custom notes under 24 characters.", txCustomNoteInput);
     return;
   }
-  if (quickNotes.some((n) => n.toLowerCase() === trimmed.toLowerCase())) {
+  if (currentNotes.some((n) => n.toLowerCase() === trimmed.toLowerCase())) {
     showError(txCustomNoteError, "That note is already in your chips.", txCustomNoteInput);
     return;
   }
 
-  quickNotes = [...quickNotes, trimmed];
+  quickNotes = [...currentNotes, trimmed];
   saveQuickNotes();
   txCustomNoteInput.value = "";
   renderTxNoteChips();
@@ -4653,7 +4672,7 @@ txCustomNoteInput?.addEventListener("keydown", (event) => {
   }
 });
 txCustomNotesResetBtn?.addEventListener("click", () => {
-  quickNotes = [...DEFAULT_QUICK_NOTES];
+  quickNotes = null;
   saveQuickNotes();
   if (txCustomNoteError) txCustomNoteError.hidden = true;
   if (txCustomNoteInput) txCustomNoteInput.value = "";
@@ -6038,7 +6057,7 @@ async function renderAdminStorage() {
               if (key === STORAGE_KEY_DIRECTORY) localDirectory = [];
               if (key === STORAGE_KEY_HISTORY) localHistoryEntries = [];
               if (key === STORAGE_KEY_QUICK_AMOUNTS) quickAmounts = [...DEFAULT_QUICK_AMOUNTS];
-              if (key === STORAGE_KEY_QUICK_NOTES) quickNotes = [...DEFAULT_QUICK_NOTES];
+              if (key === STORAGE_KEY_QUICK_NOTES) quickNotes = null;
               renderAdminStorage();
               updateAuthUI();
             },
@@ -6485,7 +6504,7 @@ adminClearAllLocalBtn?.addEventListener("click", (event) => {
       localDirectory = [];
       localHistoryEntries = [];
       quickAmounts = [...DEFAULT_QUICK_AMOUNTS];
-      quickNotes = [...DEFAULT_QUICK_NOTES];
+      quickNotes = null;
       renderAdminStorage();
       updateAuthUI();
     },
