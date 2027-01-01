@@ -1091,7 +1091,8 @@ const addFriendModal = registerModal({
 const friendSettingsModal = registerModal({
   backdrop: friendSettingsBackdrop,
   closeButtons: [friendSettingsClose],
-  focusOnOpen: () => fsNameInput,
+  focusOnOpen: () =>
+    fsNameInput && !fsNameInput.value.trim() ? fsNameInput : friendSettingsClose,
 });
 
 const txModal = registerModal({
