@@ -2139,6 +2139,162 @@ button.person-balance:active {
   display: none;
 }
 
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.app-loading-skeleton {
+  display: none;
+  flex-direction: column;
+  gap: 18px;
+}
+
+html[data-auth-boot] .app-loading-skeleton {
+  display: flex;
+}
+
+html[data-auth-boot] #auth-banner,
+html[data-auth-boot] #home-view,
+html[data-auth-boot] #friends-view,
+html[data-auth-boot] #history-view,
+html[data-auth-boot] #profile-view,
+html[data-auth-boot] #maintenance-gate {
+  display: none !important;
+}
+
+html[data-auth-boot="pending"] .account-pill,
+html[data-auth-boot="signed-in"] .account-pill {
+  min-width: 92px;
+  pointer-events: none;
+  animation: skeleton-pulse 1.25s ease-in-out infinite;
+}
+
+html[data-auth-boot="pending"] .account-pill-label,
+html[data-auth-boot="pending"] .account-pill-avatar,
+html[data-auth-boot="pending"] .admin-badge,
+html[data-auth-boot="signed-in"] .account-pill-label,
+html[data-auth-boot="signed-in"] .account-pill-avatar,
+html[data-auth-boot="signed-in"] .admin-badge {
+  opacity: 0;
+}
+
+.skeleton-block {
+  display: block;
+  border-radius: 10px;
+  background-color: var(--bg-subtle);
+  animation: skeleton-pulse 1.25s ease-in-out infinite;
+}
+
+.skeleton-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.skeleton-summary-cell {
+  height: 38px;
+}
+
+.skeleton-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.skeleton-title-bar {
+  width: 112px;
+  height: 26px;
+}
+
+.skeleton-cta-pill {
+  width: 118px;
+  height: 38px;
+  border-radius: 999px;
+}
+
+.skeleton-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 20px;
+}
+
+.skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 4px;
+}
+
+.skeleton-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.skeleton-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.skeleton-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.skeleton-line {
+  height: 13px;
+}
+
+.skeleton-line--lg {
+  width: 68%;
+}
+
+.skeleton-line--md {
+  width: 54%;
+}
+
+.skeleton-line--sm {
+  width: 40%;
+  height: 11px;
+}
+
+.skeleton-line--xs {
+  width: 32%;
+  height: 11px;
+}
+
+.skeleton-amount {
+  width: 64px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.skeleton-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.skeleton-btn {
+  height: 38px;
+  border-radius: 999px;
+}
+
 .mobile-search-bar {
   display: none;
   position: relative;
@@ -3634,6 +3790,41 @@ button.person-balance:active {
     display: none;
   }
 
+  html[data-auth-boot] .mobile-bottom-nav {
+    background-color: var(--bg-surface);
+    border-color: var(--border);
+    pointer-events: none;
+  }
+
+  html[data-auth-boot] .mobile-nav-pill,
+  html[data-auth-boot] .mobile-nav-dot {
+    opacity: 0;
+  }
+
+  html[data-auth-boot] .mobile-nav-item > * {
+    opacity: 0;
+  }
+
+  html[data-auth-boot] .mobile-nav-item::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: var(--bg-subtle);
+    animation: skeleton-pulse 1.25s ease-in-out infinite;
+  }
+
+  html[data-auth-boot] .mobile-nav-item.is-active::after {
+    width: 78%;
+    max-width: 108px;
+    height: 36px;
+    border-radius: 999px;
+  }
+
   .btn-add-people {
     padding: 3.5px;
     border-radius: 11px;
@@ -4025,7 +4216,11 @@ button.person-balance:active {
   .profile-pw-panel:not([hidden]),
   .fs-link-form:not([hidden]),
   .tx-custom-panel:not([hidden]),
-  .btn-add-people-aura {
+  .btn-add-people-aura,
+  .skeleton-block,
+  html[data-auth-boot="pending"] .account-pill,
+  html[data-auth-boot="signed-in"] .account-pill,
+  html[data-auth-boot] .mobile-nav-item::after {
     animation: none !important;
   }
 

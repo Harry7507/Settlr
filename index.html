@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=1.33" />
+  <link rel="stylesheet" href="styles.css?v=1.34" />
   <script>
     (function () {
       var savedMode = localStorage.getItem("settlr-theme-mode");
@@ -42,6 +42,22 @@
       if (density === "compact") {
         document.documentElement.setAttribute("data-density", "compact");
       }
+      try {
+        var rawAuthCache = localStorage.getItem("settlr-auth-cache");
+        var parsedAuth = rawAuthCache ? JSON.parse(rawAuthCache) : null;
+        var hasCachedAuth = Boolean(parsedAuth && parsedAuth.uid && parsedAuth.username);
+        document.documentElement.setAttribute(
+          "data-auth-boot",
+          hasCachedAuth ? "signed-in" : "pending"
+        );
+      } catch (e) {
+        document.documentElement.setAttribute("data-auth-boot", "pending");
+      }
+      window.__settlrBootSafetyTimer = setTimeout(function () {
+        if (document.documentElement.hasAttribute("data-auth-boot")) {
+          document.documentElement.removeAttribute("data-auth-boot");
+        }
+      }, 4000);
       var themeMeta = document.getElementById("theme-color-meta");
       if (themeMeta) {
         themeMeta.setAttribute("content", effectiveDark ? (oled ? "#000000" : "#1e1e1e") : "#f0f0f0");
@@ -192,6 +208,62 @@
           Local mode — log in or sign up to link friends across devices.
         </span>
         <button type="button" class="btn-link-accent" id="auth-banner-btn">Log in / Sign up</button>
+      </div>
+
+      <div class="app-loading-skeleton" id="app-loading-skeleton" aria-hidden="true">
+        <div class="skeleton-summary">
+          <span class="skeleton-block skeleton-summary-cell"></span>
+          <span class="skeleton-block skeleton-summary-cell"></span>
+          <span class="skeleton-block skeleton-summary-cell"></span>
+        </div>
+        <div class="skeleton-toolbar">
+          <span class="skeleton-block skeleton-title-bar"></span>
+          <span class="skeleton-block skeleton-cta-pill"></span>
+        </div>
+        <div class="skeleton-list">
+          <div class="skeleton-card">
+            <div class="skeleton-card-top">
+              <span class="skeleton-block skeleton-avatar"></span>
+              <div class="skeleton-lines">
+                <span class="skeleton-block skeleton-line skeleton-line--lg"></span>
+                <span class="skeleton-block skeleton-line skeleton-line--sm"></span>
+              </div>
+              <span class="skeleton-block skeleton-amount"></span>
+            </div>
+            <div class="skeleton-actions">
+              <span class="skeleton-block skeleton-btn"></span>
+              <span class="skeleton-block skeleton-btn"></span>
+            </div>
+          </div>
+          <div class="skeleton-card">
+            <div class="skeleton-card-top">
+              <span class="skeleton-block skeleton-avatar"></span>
+              <div class="skeleton-lines">
+                <span class="skeleton-block skeleton-line skeleton-line--md"></span>
+                <span class="skeleton-block skeleton-line skeleton-line--xs"></span>
+              </div>
+              <span class="skeleton-block skeleton-amount"></span>
+            </div>
+            <div class="skeleton-actions">
+              <span class="skeleton-block skeleton-btn"></span>
+              <span class="skeleton-block skeleton-btn"></span>
+            </div>
+          </div>
+          <div class="skeleton-card">
+            <div class="skeleton-card-top">
+              <span class="skeleton-block skeleton-avatar"></span>
+              <div class="skeleton-lines">
+                <span class="skeleton-block skeleton-line skeleton-line--lg"></span>
+                <span class="skeleton-block skeleton-line skeleton-line--sm"></span>
+              </div>
+              <span class="skeleton-block skeleton-amount"></span>
+            </div>
+            <div class="skeleton-actions">
+              <span class="skeleton-block skeleton-btn"></span>
+              <span class="skeleton-block skeleton-btn"></span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="home-view" id="home-view">
@@ -2067,6 +2139,6 @@
     </button>
   </div>
 
-  <script type="module" src="app.js?v=1.33"></script>
+  <script type="module" src="app.js?v=1.34"></script>
 </body>
 </html>

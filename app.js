@@ -55,9 +55,9 @@ import {
   adminDeleteUserPrivateEntry,
   adminUpdateLinkStatus,
   adminDeleteLinkAndTransactions,
-} from "./firebase-service.js?v=1.33";
+} from "./firebase-service.js?v=1.34";
 
-const APP_VERSION_CODE = 133;
+const APP_VERSION_CODE = 134;
 const APK_VERSION_ENDPOINTS = [
   "https://getsettlr.web.app/apk-version.json",
   "https://raw.githubusercontent.com/Harry7507/Settlr/main/apk-version.json",
@@ -79,6 +79,7 @@ const STORAGE_KEY_NOTIF_READ_PREFIX = "settlr-notif-read-";
 const STORAGE_KEY_QUICK_AMOUNTS = "settlr-quick-amounts";
 const STORAGE_KEY_QUICK_NOTES = "settlr-quick-notes";
 const STORAGE_KEY_IMPORT_DISMISSED = "settlr-import-dismissed-uid";
+const STORAGE_KEY_AUTH_CACHE = "settlr-auth-cache";
 
 const themeColorMeta = document.querySelector("#theme-color-meta");
 const brandLink = document.querySelector(".brand");
@@ -432,6 +433,8 @@ let cloudFriends = [];
 let cloudPrivateEntries = [];
 let cloudLinks = [];
 let cloudNotifications = [];
+let authResolved = false;
+let bootTimeoutId = null;
 let cloudFriendsLoaded = false;
 let cloudPrivateLoaded = false;
 let cloudLinksLoaded = false;
@@ -1470,6 +1473,106 @@ applyAppearance();
 // Auth UI (Login + 2-Step Signup + Profile)
 // ===============================================================
 
+function loadAuthCache() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_AUTH_CACHE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.uid !== "string" || typeof parsed.username !== "string") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveAuthCache(profile) {
+  if (!profile || !profile.uid || !profile.username) return;
+  const payload = {
+    uid: profile.uid,
+    name: profile.name || "",
+    username: profile.username,
+    email: profile.email || "",
+    phone: profile.phone || "",
+    avatar: typeof profile.avatar === "string" ? profile.avatar : null,
+    avatarColorIndex: Number.isInteger(profile.avatarColorIndex) ? profile.avatarColorIndex : 0,
+    isBootAdmin: Boolean(isAdminUser()),
+    badge: isAdminUser() ? getEffectiveUserProfile()?.badge || "Admin" : null,
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY_AUTH_CACHE, JSON.stringify(payload));
+  } catch {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY_AUTH_CACHE,
+        JSON.stringify({ ...payload, avatar: null })
+      );
+    } catch {
+      // Ignore storage quota issues
+    }
+  }
+}
+
+function clearAuthCache() {
+  try {
+    localStorage.removeItem(STORAGE_KEY_AUTH_CACHE);
+  } catch {
+    // Ignore
+  }
+}
+
+let cachedBootProfile = loadAuthCache();
+
+function finishBootLoading() {
+  if (bootTimeoutId) {
+    clearTimeout(bootTimeoutId);
+    bootTimeoutId = null;
+  }
+  if (window.__settlrBootSafetyTimer) {
+    clearTimeout(window.__settlrBootSafetyTimer);
+    window.__settlrBootSafetyTimer = null;
+  }
+  const hadBoot = document.documentElement.hasAttribute("data-auth-boot");
+  if (hadBoot) {
+    document.documentElement.removeAttribute("data-auth-boot");
+    renderCurrentView();
+    updateMobileNavPill(false);
+  }
+}
+
+function syncBootLoadingState() {
+  if (!authResolved) return;
+  if (currentUserProfile && (!cloudFriendsLoaded || !cloudLinksLoaded || !cloudPrivateLoaded)) {
+    return;
+  }
+  finishBootLoading();
+}
+
+function hydrateBootHeaderUI() {
+  if (!cachedBootProfile) {
+    document.documentElement.setAttribute("data-auth-boot", "pending");
+    return;
+  }
+  document.documentElement.setAttribute("data-auth-boot", "hydrating");
+  if (authBanner) authBanner.hidden = true;
+  if (accountPillLabel) accountPillLabel.textContent = `@${cachedBootProfile.username}`;
+  if (accountPillAvatar) {
+    accountPillAvatar.hidden = false;
+    renderAvatarContent(accountPillAvatar, cachedBootProfile);
+  }
+  if (accountAdminBadge) {
+    accountAdminBadge.hidden = !cachedBootProfile.isBootAdmin;
+    if (cachedBootProfile.isBootAdmin) {
+      accountAdminBadge.textContent = cachedBootProfile.badge || "Admin";
+    }
+  }
+  [navProfileLogo, mobileProfileLogo].forEach((logoEl) => {
+    if (logoEl) renderAvatarContent(logoEl, cachedBootProfile);
+  });
+  if (notifTrigger) notifTrigger.hidden = false;
+}
+
 function isAdminUser() {
   return Boolean(isCloudMode() && adminRecord && adminRecord.enabled === true);
 }
@@ -1490,8 +1593,9 @@ const DEFAULT_PROFILE_LOGO_SVG =
   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" stroke="currentColor" stroke-width="2"/><path d="M5 19.5C5.6 16.2 8.4 14.5 12 14.5C15.6 14.5 18.4 16.2 19 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
 function renderProfileNavLogos() {
-  const signedIn = isCloudMode();
-  const effective = getEffectiveUserProfile();
+  const displayProfile = getEffectiveUserProfile() || (!authResolved ? cachedBootProfile : null);
+  const signedIn = Boolean(displayProfile);
+  const effective = displayProfile;
 
   [navProfileLogo, mobileProfileLogo].forEach((logoEl) => {
     if (!logoEl) return;
@@ -1558,7 +1662,10 @@ function populateProfileView() {
 function updateAuthUI() {
   const signedIn = isCloudMode();
   const effectiveProfile = getEffectiveUserProfile();
+  const headerProfile = effectiveProfile || (!authResolved ? cachedBootProfile : null);
+  const headerSignedIn = Boolean(headerProfile);
   const isAdmin = isAdminUser();
+  const headerIsAdmin = signedIn ? isAdmin : Boolean(headerProfile?.isBootAdmin);
 
   if (appConfigBanner && appConfigBannerText) {
     const showGlobalBanner = Boolean(appConfig.bannerEnabled && appConfig.bannerText);
@@ -1567,26 +1674,28 @@ function updateAuthUI() {
   }
 
   if (authBanner) {
-    authBanner.hidden = signedIn || activeView === "profile";
+    authBanner.hidden = headerSignedIn || !authResolved || activeView === "profile";
   }
 
   if (accountPillLabel) {
-    accountPillLabel.textContent = signedIn
-      ? `@${effectiveProfile.username}`
+    accountPillLabel.textContent = headerSignedIn
+      ? `@${headerProfile.username}`
       : "Log in";
   }
 
   if (accountAdminBadge) {
-    accountAdminBadge.hidden = !isAdmin;
-    if (isAdmin) accountAdminBadge.textContent = effectiveProfile.badge || "Admin";
+    accountAdminBadge.hidden = !headerIsAdmin;
+    if (headerIsAdmin) {
+      accountAdminBadge.textContent = headerProfile?.badge || "Admin";
+    }
   }
 
   updateMobileNavPill(false);
 
   if (accountPillAvatar) {
-    if (signedIn) {
+    if (headerSignedIn) {
       accountPillAvatar.hidden = false;
-      renderAvatarContent(accountPillAvatar, effectiveProfile);
+      renderAvatarContent(accountPillAvatar, headerProfile);
     } else {
       accountPillAvatar.hidden = true;
       accountPillAvatar.innerHTML = "";
@@ -1606,7 +1715,7 @@ function updateAuthUI() {
   }
 
   if (notifTrigger) {
-    notifTrigger.hidden = !signedIn;
+    notifTrigger.hidden = !headerSignedIn;
   }
   updateNotificationsUI();
 }
@@ -3681,6 +3790,7 @@ function startCloudSubscriptions(profile) {
       (updated) => {
         if (!updated) return;
         currentUserProfile = updated;
+        saveAuthCache(updated);
         updateAuthUI();
         renderAdminOverview();
       },
@@ -3693,6 +3803,7 @@ function startCloudSubscriptions(profile) {
       profile.uid,
       (record) => {
         adminRecord = record;
+        if (currentUserProfile) saveAuthCache(currentUserProfile);
         updateAuthUI();
         renderCurrentView();
         if (isAdminUser()) {
@@ -3708,6 +3819,7 @@ function startCloudSubscriptions(profile) {
       },
       () => {
         adminRecord = null;
+        if (currentUserProfile) saveAuthCache(currentUserProfile);
         updateAuthUI();
       }
     )
@@ -3722,12 +3834,14 @@ function startCloudSubscriptions(profile) {
         syncCloudLinkListeners();
         updateAuthUI();
         renderCurrentView();
+        syncBootLoadingState();
         refreshOpenFriendModals();
         maybePromptLocalImport();
         maybeOpenAwaySummary();
       },
       () => {
         cloudFriendsLoaded = true;
+        syncBootLoadingState();
       }
     )
   );
@@ -3740,11 +3854,13 @@ function startCloudSubscriptions(profile) {
         cloudPrivateLoaded = true;
         syncCloudLinkListeners();
         renderCurrentView();
+        syncBootLoadingState();
         refreshOpenFriendModals();
         maybePromptLocalImport();
       },
       () => {
         cloudPrivateLoaded = true;
+        syncBootLoadingState();
       }
     )
   );
@@ -3795,12 +3911,14 @@ function startCloudSubscriptions(profile) {
         syncCloudLinkListeners();
         updateAuthUI();
         renderCurrentView();
+        syncBootLoadingState();
         refreshOpenFriendModals();
         maybePromptLocalImport();
         maybeOpenAwaySummary();
       },
       () => {
         cloudLinksLoaded = true;
+        syncBootLoadingState();
       }
     )
   );
@@ -3840,12 +3958,26 @@ function startCloudSubscriptions(profile) {
 
 watchAuth(async (firebaseUser) => {
   if (!firebaseUser) {
+    authResolved = true;
+    cachedBootProfile = null;
+    clearAuthCache();
     currentUserProfile = null;
     resetPrivacyReveals();
     teardownCloudSubscriptions();
+    finishBootLoading();
     updateAuthUI();
     renderCurrentView();
     return;
+  }
+
+  const matchedCache =
+    cachedBootProfile && cachedBootProfile.uid === firebaseUser.uid
+      ? cachedBootProfile
+      : null;
+  if (matchedCache) {
+    currentUserProfile = matchedCache;
+    updateAuthUI();
+    startCloudSubscriptions(matchedCache);
   }
 
   try {
@@ -3858,15 +3990,37 @@ watchAuth(async (firebaseUser) => {
           // Ignore non-fatal email sync issue
         }
       }
+      authResolved = true;
       currentUserProfile = profile;
+      saveAuthCache(profile);
       updateAuthUI();
-      startCloudSubscriptions(profile);
+      if (!matchedCache) {
+        startCloudSubscriptions(profile);
+      }
+      renderCurrentView();
+      syncBootLoadingState();
+    } else {
+      authResolved = true;
+      cachedBootProfile = null;
+      clearAuthCache();
+      currentUserProfile = null;
+      teardownCloudSubscriptions();
+      finishBootLoading();
+      updateAuthUI();
       renderCurrentView();
     }
   } catch {
-    currentUserProfile = null;
-    updateAuthUI();
-    renderCurrentView();
+    if (matchedCache) {
+      authResolved = true;
+      syncBootLoadingState();
+    } else {
+      authResolved = true;
+      clearAuthCache();
+      currentUserProfile = null;
+      finishBootLoading();
+      updateAuthUI();
+      renderCurrentView();
+    }
   }
 });
 
@@ -6132,7 +6286,7 @@ function renderCurrentView() {
   if (historyView) historyView.hidden = activeView !== "history";
   if (profileView) profileView.hidden = !isProfile;
   if (mobileSearchBar) mobileSearchBar.hidden = isProfile;
-  if (authBanner) authBanner.hidden = isCloudMode() || isProfile;
+  if (authBanner) authBanner.hidden = isCloudMode() || !authResolved || isProfile;
 
   if (activeView === "friends") {
     if (emptyState) emptyState.hidden = true;
@@ -6927,6 +7081,12 @@ subscribeAppConfig(
   () => {}
 );
 
+if (window.__settlrBootSafetyTimer) {
+  clearTimeout(window.__settlrBootSafetyTimer);
+  window.__settlrBootSafetyTimer = null;
+}
+bootTimeoutId = window.setTimeout(finishBootLoading, 2500);
+hydrateBootHeaderUI();
 syncLocalDirectory();
 updateAuthUI();
 renderCurrentView();
